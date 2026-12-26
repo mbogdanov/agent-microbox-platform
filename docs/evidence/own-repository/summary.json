@@ -1,0 +1,1 @@
+{"schema_version": 1, "run_id": "20261226T181149Z-7cfdf6867e665788", "status": "succeeded", "exit_code": 0, "error": null, "duration_ms": 467743, "denials": {"dns": 2, "tcp": 0, "secret_violation": 0}}

