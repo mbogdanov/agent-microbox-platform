@@ -19,7 +19,7 @@ They run without a model, a network or Docker: `python-lint`, `python-types`, `w
 | Tests with a real Postgres or Redis | Docker | `--leave-out=pgvector`, `--leave-out=deployed`, two `--deselect` |
 | The web pages' tests | A browser | `--ignore` |
 | The drift rules' tests | promtool in Docker | `--ignore` |
-| One test of `./setup` | It expects the `docker` command | `--deselect` |
+| One test of `./setup` | It expects the `sudo` command | `--deselect` |
 | One test of lite mode's Worker | It calls `pgrep`, which `microbox-base` does not have | `--deselect` |
 | Two tests of the PII server's start | They start it with the models | `--deselect` |
 | `amp eval pii` and `amp eval rag` | The models | Not a check |
@@ -35,13 +35,13 @@ The toolchains are agent-microbox's: a version works only if the pinned release 
 
 Tried on 2026-12-26 on a machine without KVM: the check box's own script ran all seven checks in a container without a network, limited to 2 CPUs and 4 GiB, with the packages prepared and installed by AMP's own code. All passed: 2078 Python tests, with 362 left out, the Rust workspace and the Worker's 89 tests. They took 841 of the 1620 seconds that a run with the default time limit leaves its checks. The samples taken during the run showed at most 5.0 GiB written and 0.7 GiB of memory in use, page cache not counted.
 
-The run of [#64](https://github.com/pmkDev/agent-microbox-platform/issues/64) then showed the rest on a real machine. In CI, the T2 test that hands this repository over runs the checks in real microVMs with the published image and toolchains; they passed there on 2026-12-26 ([run](https://github.com/pmkDev/agent-microbox-platform/actions/runs/51950308492), whose T2 job failed only in that test's own count of files).
+The run of [#64](https://github.com/pmkDev/agent-microbox-platform/issues/64) then showed most of the rest on a real machine. In CI, the T2 test that hands this repository over runs the checks in real microVMs with the published image and toolchains; they passed there on 2026-12-26 ([run](https://github.com/pmkDev/agent-microbox-platform/actions/runs/51950308492), whose T2 job failed only in that test's own count of files).
 
 ## What the proof run showed
 
 One run, on the maintainer's machine (WSL2), not in CI, on 2026-12-26, with AMP at commit `3119a86` and `claude-sonnet-5-5`: real Claude got the ticket [#128](https://github.com/pmkDev/agent-microbox-platform/issues/128) and returned a patch that passed all seven checks. The patch is the first commit of [PR #129](https://github.com/pmkDev/agent-microbox-platform/pull/129); after a review and two more commits the maintainer merged it. The files are in [docs/evidence/own-repository/](evidence/own-repository/README.md).
 
-- **The agent's box:** 7 min 48 s, of which Claude Code ran for 6 min 10 s and made 13 model calls. The image, the three toolchains and the packages (299 files, 209 MiB) came first.
+- **The agent's box:** 7 min 48 s, of which Claude Code ran for 6 min 10 s and made 13 model calls. Most of the rest went into checking and copying the three toolchains and the packages (299 files, 209 MiB).
 - **The checks:** 12 min 43 s in total, almost all of it Python's tests.
 
   | Check | Seconds |
@@ -55,7 +55,7 @@ One run, on the maintainer's machine (WSL2), not in CI, on 2026-12-26, with AMP 
   | `python-tests` (2172 tests, 364 left out) | 659.5 |
 
 - **The cost:** Claude Code's own budget counter stood at $0.24 of its $2 before the last answer. The counter is Claude Code's estimate, not a bill, and that answer is not in it.
-- **The box's walls:** two denials, both DNS: `github.com` while the agent ran a test that needs a download, `pypi.org` while it ran pyright.
+- **The box's walls:** the events record two denials, both DNS: `github.com` while the agent ran a test that needs a download, `pypi.org` while it ran pyright.
 
 Still not proven:
 
@@ -72,8 +72,9 @@ Before the run, found while the way to it was built, tested and reviewed:
 
 In the run:
 
-- **Tests that need a download fail in the box.** The agent ran all of `packages/amp-cli`, with 4 failures and 4 errors. The errors are in `test_scenarios.py`; the one it looked into failed for lack of a network. The checks leave these tests out, the agent did not.
-- **The agent's report is not quite right.** It says that all eight were in `test_scenarios.py`. The log names only the four errors, and the agent's next command shows one of its own new tests failing, which it then fixed. So one of the four failures was very probably its own.
+- **The log does not say which tool call started which program.** All programs and their parents are in it, but 16501 of the 17030 starts are marked `clocks_differ`, and none is assigned to a tool call: the box's clock was up to half a second ahead of the platform's ([#141](https://github.com/pmkDev/agent-microbox-platform/issues/141), open).
+- **Some tests fail in the agent's box, whatever it changes.** The agent ran all of `packages/amp-cli`, with 4 failures and 4 errors. The errors are in `test_scenarios.py`, which needs a download. Three of the failures are `test_setup_goes_on_with_another_upstream_an_older_platform_or_none`, because the box has no `sudo`. The checks leave these tests out, the agent did not.
+- **The agent's report is not quite right.** It says that all eight were in `test_scenarios.py`. The fourth failure was one of its own new tests, which it then fixed.
 
 After the run, all seven checks had passed, and yet the two reviews of [PR #129](https://github.com/pmkDev/agent-microbox-platform/pull/129) found three things that had to be fixed:
 
