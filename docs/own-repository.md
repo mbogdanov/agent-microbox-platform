@@ -19,7 +19,7 @@ They run without a model, a network or Docker: `python-lint`, `python-types`, `w
 | Tests with a real Postgres or Redis | Docker | `--leave-out=pgvector`, `--leave-out=deployed`, two `--deselect` |
 | The web pages' tests | A browser | `--ignore` |
 | The drift rules' tests | promtool in Docker | `--ignore` |
-| One test of `./setup` | It expects the `docker` command | `--deselect` |
+| One test of `./setup` | It expects the `sudo` command | `--deselect` |
 | One test of lite mode's Worker | It calls `pgrep`, which `microbox-base` does not have | `--deselect` |
 | Two tests of the PII server's start | They start it with the models | `--deselect` |
 | `amp eval pii` and `amp eval rag` | The models | Not a check |
@@ -35,18 +35,58 @@ The toolchains are agent-microbox's: a version works only if the pinned release 
 
 Tried on 2026-12-26 on a machine without KVM: the check box's own script ran all seven checks in a container without a network, limited to 2 CPUs and 4 GiB, with the packages prepared and installed by AMP's own code. All passed: 2078 Python tests, with 362 left out, the Rust workspace and the Worker's 89 tests. They took 841 of the 1620 seconds that a run with the default time limit leaves its checks. The samples taken during the run showed at most 5.0 GiB written and 0.7 GiB of memory in use, page cache not counted.
 
-Not proven until the run of [#64](https://github.com/pmkDev/agent-microbox-platform/issues/64):
+The run of [#64](https://github.com/pmkDev/agent-microbox-platform/issues/64) then showed most of the rest on a real machine. In CI, the T2 test that hands this repository over runs the checks in real microVMs with the published image and toolchains; they passed there on 2026-12-26 ([run](https://github.com/pmkDev/agent-microbox-platform/actions/runs/51950308492), whose T2 job failed only in that test's own count of files).
 
-- **A microVM on the maintainer's machine.** In CI, the T2 test that hands this repository over runs these checks in real microVMs with the published image and toolchains; they passed there on 2026-12-26 ([run](https://github.com/pmkDev/agent-microbox-platform/actions/runs/51950308492), whose T2 job failed only in that test's own count of files). With the packages and the agent's box that took 16 minutes. How fast the maintainer's machine is, is not known. Three terminal tests of `packages/amp-cli/tests/test_upstream_script.py` (two interrupts and a closed terminal) depend on time and have failed once on a busy machine; a slow box could show the same.
-- **The package fetch in its pod.** AMP's code fetched the 288 packages (209 MiB), through another proxy and outside a cluster.
-- **Claude Code on this repository.** Its task, its turns and its cost.
-- **The PII service on source code.** The agent's model calls go through it, so it may replace names in code with pseudonyms on the way to the model. It restores them in answers; how well that works over a whole task on this repository has not been tried.
+## What the proof run showed
+
+One run under WSL2, on the maintainer's machine, not in CI, on 2026-12-26, with AMP at commit `3119a86` and `claude-sonnet-5-5`: real Claude got the ticket [#128](https://github.com/pmkDev/agent-microbox-platform/issues/128) and returned a patch that passed all seven checks. The patch is the first commit of [PR #129](https://github.com/pmkDev/agent-microbox-platform/pull/129); after a review and two more commits the maintainer merged it. The files are in [docs/evidence/own-repository/](evidence/own-repository/README.md).
+
+- **The agent's box:** 7 min 48 s, of which Claude Code ran for 6 min 10 s and made 13 model calls. Most of the rest went into checking and copying the three toolchains and the packages (299 files, 209 MiB).
+- **The checks:** 12 min 43 s in total, almost all of it Python's tests.
+
+  | Check | Seconds |
+  |---|---|
+  | `python-lint` | 0.1 |
+  | `python-types` | 11.0 |
+  | `worker` (89 tests) | 2.6 |
+  | `rust-format` | 0.1 |
+  | `rust-lint` | 18.6 |
+  | `rust-tests` (88 tests) | 71.1 |
+  | `python-tests` (2172 tests, 364 left out) | 659.5 |
+
+- **The cost:** Claude Code's own budget counter stood at $0.24 of its $2 before the last answer. The counter is Claude Code's estimate, not a bill, and that answer is not in it.
+- **The box's walls:** the events record two denials, both DNS: `github.com` while the agent ran a test that needs a download, `pypi.org` while it ran pyright.
+
+Still not proven:
+
+- **That it works again.** This is one run of one small ticket. Three terminal tests of `packages/amp-cli/tests/test_upstream_script.py` (two interrupts and a closed terminal) depend on time and have failed once on a busy machine; they passed here.
+- **What the PII service does to source code.** The agent's model calls went through it, so it may have replaced names in code with pseudonyms on the way to the model. The files cannot show whether it did: the log holds what the agent saw, not what the model saw. They show only that no pseudonym was left in the patch or the log, and that the agent's edits fitted the files.
+
+## What did not work
+
+Before the run, found while the way to it was built, tested and reviewed:
+
+- **The agent cannot read the image's own settings**, so without a permission mode on the command line Claude Code denies itself every edit and still ends with 0 ([agent-microbox#65](https://github.com/pmkDev/agent-microbox/issues/65), open). The command below passes the mode.
+- **`./setup` stays stuck after helm was killed in the middle of an upgrade** ([#126](https://github.com/pmkDev/agent-microbox-platform/issues/126), open).
+- **A lost state directory puts the time for keeping outputs back to 90 days** ([#127](https://github.com/pmkDev/agent-microbox-platform/issues/127), open).
+
+In the run:
+
+- **The log does not say which tool call started which program.** All programs and their parents are in it, but 16501 of the 17030 starts are marked `clocks_differ`, and none is assigned to a tool call: the box's clock was at times at least 0.55 s ahead of the platform's ([#141](https://github.com/pmkDev/agent-microbox-platform/issues/141), open).
+- **Some tests fail in the agent's box, whatever it changes.** The agent ran all of `packages/amp-cli`, with 4 failures and 4 errors. The errors are in `test_scenarios.py`, which needs a download. Three of the failures are `test_setup_goes_on_with_another_upstream_an_older_platform_or_none`, because the box has no `sudo`. The checks leave these tests out, the agent did not.
+- **The agent's report is not quite right.** It says that all eight were in `test_scenarios.py`. The fourth failure was one of its own new tests, which it then fixed.
+
+After the run, all seven checks had passed, and yet the two reviews of [PR #129](https://github.com/pmkDev/agent-microbox-platform/pull/129) found three things that had to be fixed:
+
+- **A T2 test no longer reached what it proves.** It started its run with the command that now refuses first. It needs a cluster and KVM, so neither the agent nor the checks could run it. The review found it by reading and by trying the call against a stub; CI had not got to that test.
+- **`docs/repository-config.md` contradicted itself**: a new paragraph said that the command checks the file, an old sentence that it does not.
+- **No test proved "before the hand-over"**, the point of the ticket. With the check moved behind the hand-over, all 60 tests still passed.
 
 ## The proof run
 
-For [#64](https://github.com/pmkDev/agent-microbox-platform/issues/64), on a machine with [full mode](setup.md) and the [one-time setup for real Claude](real-claude.md#the-one-time-setup-at-anthropic).
+How the run above was made, and how to repeat it, on a machine with [full mode](setup.md) and the [one-time setup for real Claude](real-claude.md#the-one-time-setup-at-anthropic).
 
-1. **Pick the ticket.** It should be done in one run, lie in code that the checks cover, and touch no credential path and no `.github/workflows/`.
+1. **Pick the ticket.** #128 is solved on `main`; to give it to an agent again, add `--base 3119a86` to `amp run` in step 5 (not tried). The model does not answer the same way twice, so expect another patch. A new ticket should be done in one run, lie in code that the checks cover, and touch no credential path and no `.github/workflows/`.
 2. **Deploy the current `main`** from a clean checkout:
 
    ```sh
@@ -86,7 +126,7 @@ For [#64](https://github.com/pmkDev/agent-microbox-platform/issues/64), on a mac
 
    ```sh
    task=$(python3 -c 'import shlex, sys; print("claude -p " + shlex.quote(sys.stdin.read())
-          + " --permission-mode bypassPermissions --max-turns 60 --max-budget-usd 2 < /dev/null")' \
+          + " --model claude-sonnet-5-5 --permission-mode bypassPermissions --max-turns 60 --max-budget-usd 2 < /dev/null")' \
      < local/task.md)
    run_id=$(uv run --locked amp run --repository . --agent claude-code --time-limit 60 \
      --no-wait --task "$task" | python3 -c 'import json, sys; print(json.load(sys.stdin)["run_id"])')
@@ -99,6 +139,7 @@ For [#64](https://github.com/pmkDev/agent-microbox-platform/issues/64), on a mac
    deploy/upstream.sh mock
    ```
 
+   - **The model.** Without `--model` the agent definition's default does the work, Claude Haiku 5.5. The budget needs a model whose price Claude Code knows: the pinned image's version, 2.1.331, has a price for Sonnet 5.5 built in. A model it does not know it counts at another model's price, so the budget could stop too early or too late (read in the code of Claude Code's npm package, not tried).
    - **The permission mode.** Without one, Claude Code denies itself every edit and command and still ends with 0. `bypassPermissions` lets it do both without asking: the box is the boundary, not the agent's own prompts ([agent-microbox's ADR-0001](https://github.com/pmkDev/agent-microbox/blob/v0.2.0/docs/adr/0001-the-box-is-the-boundary.md)), and agent-microbox's own runs pass the same mode. [Scenario (d)](ci-evidence.md#a-run) has the narrower `acceptEdits`, which still denies commands: its fixed task needs none, while this one has to run tests. The image's own settings ask for `bypassPermissions` too, but the agent cannot read them ([agent-microbox#65](https://github.com/pmkDev/agent-microbox/issues/65)).
    - **0 does not always mean that the checks passed.** A run that changed nothing has no patch, so no check runs, and it ends with 0 as well. The checks passed when `amp follow` also printed a line that begins `amp: check NAME: passed` for each of the seven. Without a patch it prints none, and `amp branch` says `has no patch`; the log then says what Claude Code did instead.
    - **The limits.** The budget and the turns are Claude Code's own limits, set in the box; the workspace's limit at Anthropic is the one that holds. When Claude Code stops at its turns or its budget, the run fails and has no patch; the log is kept.
@@ -114,7 +155,7 @@ For [#64](https://github.com/pmkDev/agent-microbox-platform/issues/64), on a mac
 
    The last command names every file with something shaped like an Anthropic key. **It does not replace reading:** read the files for credentials and personal data before any of them is committed. The log holds what the agent and the model told each other, file contents included.
 
-   This evidence comes from the maintainer's machine, not from CI. [ADR-0006](adr/0006-no-real-credential-on-developer-machine.md#amendment-2026-12-26-the-evidence-of-one-run-from-the-maintainers-machine) allows that for this one run and says under which conditions: among them, the evidence says where it was made.
+   **The files of a repeat stay on your machine.** Evidence from the maintainer's machine instead of CI is allowed for the run of #64 only, and under conditions ([ADR-0006](adr/0006-no-real-credential-on-developer-machine.md#amendment-2026-12-26-the-evidence-of-one-run-from-the-maintainers-machine)).
 7. **Make the pull request.** `amp branch` puts the patch on a new branch; its commit is unsigned, so sign it:
 
    ```sh

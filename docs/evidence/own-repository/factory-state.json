@@ -1,0 +1,60 @@
+{
+  "schema_version": 1,
+  "run_id": "20261226T181149Z-7cfdf6867e665788",
+  "state": {
+    "amp_commit": {
+      "value": "3119a863f10c71a9cc0393a2060d23c7ca14dbc9"
+    },
+    "microbox_version": {
+      "value": "0.2.0"
+    },
+    "agent_image": {
+      "value": "ghcr.io/pmkdev/microbox-claude@sha256:eee5d7bb785b1f3739067049feeffe0a0b71e05281e790b23336dc19bfd170c7"
+    },
+    "toolchains": {
+      "value": [
+        {
+          "name": "node",
+          "version": "22.24.0",
+          "bundle": "ghcr.io/pmkdev/microbox-toolchain-node@sha256:3a026aaf976216db68a760cdce79b60eb280088ee85066343d35ec948d47b4b4"
+        },
+        {
+          "name": "python",
+          "version": "3.13.18",
+          "bundle": "ghcr.io/pmkdev/microbox-toolchain-python@sha256:86aa5932a2a0271a5cffea4a8c7e8da8496b0702b3a4de008dc5fe870f25d43f"
+        },
+        {
+          "name": "rust",
+          "version": "1.97.0",
+          "bundle": "ghcr.io/pmkdev/microbox-toolchain-rust@sha256:61b0eba8e35d50a0d5e80a44c61e90a2c586b04649e0fe9331e9a931a999a72b"
+        }
+      ]
+    },
+    "models": {
+      "value": [
+        "claude-sonnet-5-5"
+      ]
+    },
+    "model_upstream": {
+      "value": "anthropic"
+    },
+    "agent_definition": {
+      "value": {
+        "name": "claude-code",
+        "image": "microbox-claude",
+        "profiles": [
+          "amp-forwarder"
+        ],
+        "secret_source": "key-proxy",
+        "model": "claude-haiku-5-5"
+      }
+    },
+    "skills": {
+      "value": null,
+      "unknown": "AMP gives an agent no skills of its own and does not see which ones it loads: a repository's are part of the start commit, an image's of the agent image"
+    },
+    "start_commit": {
+      "value": "3119a863f10c71a9cc0393a2060d23c7ca14dbc9"
+    }
+  }
+}

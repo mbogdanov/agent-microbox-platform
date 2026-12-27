@@ -75,6 +75,7 @@ flowchart LR
 | A run that suddenly tries a new host raises a drift alert | the drift that `t2-setup` provokes in every run |
 | Every published image is scanned, signed by this repository's workflow on `main`, with SBOM and provenance | [`images`](.github/workflows/images.yml) and its `verify` job ([published images](docs/setup.md#published-images)) |
 | Real Claude Code works in a microVM through the whole model path with a short-lived federated token | [CI evidence](docs/ci-evidence.md) ([Claude run](docs/evidence/ci-evidence/claude-run.json), [mock run](docs/evidence/ci-evidence/mock-run.json)) |
+| AMP solves a real ticket of its own repository: the ticket goes in, a patch that passes the repository's seven checks comes out | [one run](docs/evidence/own-repository/README.md) on the maintainer's machine, not in CI, on 2026-12-26 (AMP `3119a86`, `claude-sonnet-5-5`); merged as [PR #129](https://github.com/pmkDev/agent-microbox-platform/pull/129) after [fixes from the review](docs/own-repository.md#what-did-not-work). [Repeat it](docs/own-repository.md#the-proof-run) |
 
 All evidence, block by block: [docs/evidence/README.md](docs/evidence/README.md).
 

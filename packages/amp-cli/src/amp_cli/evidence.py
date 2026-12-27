@@ -84,6 +84,12 @@ class Block:
 _E = "docs/evidence"
 _PW = f"{_E}/playwright"
 _SETUP_JSON = "./setup (its smoke test)"
+#: The one run whose evidence may come from the maintainer's machine (ADR-0006). The ADR wants
+#: this said wherever the result is shown.
+_PROOF_RUN = (
+    "AMP's run of #128 on the maintainer's machine, not in CI, on 2026-12-26 "
+    "(AMP `3119a86`, `claude-sonnet-5-5`)"
+)
 
 BLOCKS: tuple[Block, ...] = (
     Block(
@@ -405,7 +411,7 @@ BLOCKS: tuple[Block, ...] = (
         10,
         "showcase",
         "Showcase",
-        (5, 23, 24),
+        (5, 23, 24, 64),
         "Demo video, architecture diagram",
         (
             Item(
@@ -448,6 +454,28 @@ BLOCKS: tuple[Block, ...] = (
                 "ci-evidence (evidence-claude)",
                 "workflow",
                 sources=(f"{_E}/ci-evidence/coding-task.tape",),
+            ),
+            Item(
+                f"{_E}/own-repository/README.md",
+                "AMP solves a ticket of its own repository: where the evidence was made, "
+                "and what was left out of it",
+                f"by hand, about {_PROOF_RUN}",
+                "owner",
+                committed=True,
+            ),
+            *(
+                Item(f"{_E}/own-repository/{name}", what, _PROOF_RUN, "owner", committed=True)
+                for name, what in (
+                    ("patch.diff", "that run's patch, the first commit of PR #129"),
+                    ("checks.jsonl", "the repository's seven checks on that patch, all passed"),
+                    (
+                        "log.jsonl.gz",
+                        "that run's log with process starts, without Claude Code's system prompt",
+                    ),
+                    ("events.jsonl", "agent-microbox's events of that run, two denials included"),
+                    ("summary.json", "how that run ended"),
+                    ("factory-state.json", "the versions behind that run"),
+                )
             ),
         ),
         owner=(

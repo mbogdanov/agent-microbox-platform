@@ -133,7 +133,7 @@ Maintainer:
 
 ## 10. Showcase
 
-Spec: Demo video, architecture diagram. Tickets: #5, #23, #24. Render: `amp evidence render showcase` (nothing to render: maintainer only).
+Spec: Demo video, architecture diagram. Tickets: #5, #23, #24, #64. Render: `amp evidence render showcase` (nothing to render: maintainer only).
 
 | Evidence | What it shows | Made by | Needs | Committed |
 |---|---|---|---|---|
@@ -143,6 +143,13 @@ Spec: Demo video, architecture diagram. Tickets: #5, #23, #24. Render: `amp evid
 | [`ci-evidence/mock-run.json`](ci-evidence/mock-run.json) | the CI evidence workflow's mock path, end to end | ci-evidence (evidence-mock) | a CI workflow run | yes |
 | [`ci-evidence/claude-run.json`](ci-evidence/claude-run.json) | real Claude Code in a microVM: checks, calls, tokens and cost | ci-evidence (evidence-claude) | a CI workflow run | yes |
 | `artefact `ci-evidence` with coding-task.gif` | real Claude in full mode: the recording, event file and patch | ci-evidence (evidence-claude) | a CI workflow run | no |
+| [`own-repository/README.md`](own-repository/README.md) | AMP solves a ticket of its own repository: where the evidence was made, and what was left out of it | by hand, about AMP's run of #128 on the maintainer's machine, not in CI, on 2026-12-26 (AMP `3119a86`, `claude-sonnet-5-5`) | the maintainer | yes |
+| [`own-repository/patch.diff`](own-repository/patch.diff) | that run's patch, the first commit of PR #129 | AMP's run of #128 on the maintainer's machine, not in CI, on 2026-12-26 (AMP `3119a86`, `claude-sonnet-5-5`) | the maintainer | yes |
+| [`own-repository/checks.jsonl`](own-repository/checks.jsonl) | the repository's seven checks on that patch, all passed | AMP's run of #128 on the maintainer's machine, not in CI, on 2026-12-26 (AMP `3119a86`, `claude-sonnet-5-5`) | the maintainer | yes |
+| [`own-repository/log.jsonl.gz`](own-repository/log.jsonl.gz) | that run's log with process starts, without Claude Code's system prompt | AMP's run of #128 on the maintainer's machine, not in CI, on 2026-12-26 (AMP `3119a86`, `claude-sonnet-5-5`) | the maintainer | yes |
+| [`own-repository/events.jsonl`](own-repository/events.jsonl) | agent-microbox's events of that run, two denials included | AMP's run of #128 on the maintainer's machine, not in CI, on 2026-12-26 (AMP `3119a86`, `claude-sonnet-5-5`) | the maintainer | yes |
+| [`own-repository/summary.json`](own-repository/summary.json) | how that run ended | AMP's run of #128 on the maintainer's machine, not in CI, on 2026-12-26 (AMP `3119a86`, `claude-sonnet-5-5`) | the maintainer | yes |
+| [`own-repository/factory-state.json`](own-repository/factory-state.json) | the versions behind that run | AMP's run of #128 on the maintainer's machine, not in CI, on 2026-12-26 (AMP `3119a86`, `claude-sonnet-5-5`) | the maintainer | yes |
 
 Maintainer:
 
