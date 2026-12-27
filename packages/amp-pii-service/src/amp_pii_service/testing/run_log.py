@@ -54,8 +54,10 @@ def model(*answers: Blocks) -> Generator[tuple[str, Recorder]]:
 class Agent:
     """The Messages API client in a box: it sends the whole conversation with each call."""
 
-    def __init__(self, pii: str, *, stream: bool = False, run: str = RUN) -> None:
-        self._url, self._stream, self._run = pii, stream, run
+    def __init__(
+        self, pii: str, *, stream: bool = False, run: str = RUN, model: str = MODEL
+    ) -> None:
+        self._url, self._stream, self._run, self._model = pii, stream, run, model
         self.messages: list[dict[str, Any]] = []
         self.system: Any = "You are a coding agent."
 
@@ -69,7 +71,7 @@ class Agent:
 
     def send(self) -> httpx.Response:
         body = {
-            "model": MODEL,
+            "model": self._model,
             "max_tokens": 256,
             "stream": self._stream,
             "system": self.system,

@@ -3,6 +3,7 @@
 import contextlib
 import dataclasses
 import json
+import re
 import socket
 import subprocess
 import sys
@@ -290,14 +291,38 @@ def test_an_agent_definition_can_fix_the_model(tmp_path: Path) -> None:
     assert load_agent_definitions(path)["claude-code"].model == "claude-haiku-5-5"
 
 
-def test_the_deployed_claude_code_has_one_fixed_model() -> None:
-    deployed = Path(__file__).parents[3] / "deploy/charts/amp-sandbox-service/agents.toml"
+REPOSITORY = Path(__file__).parents[3]
+DEPLOYED_AGENTS = REPOSITORY / "deploy/charts/amp-sandbox-service/agents.toml"
 
-    agents = load_agent_definitions(deployed)
+
+def test_the_deployed_claude_code_has_one_fixed_model() -> None:
+    agents = load_agent_definitions(DEPLOYED_AGENTS)
 
     # The spec's default model where Claude is the upstream (docs/spec/amp.md).
     assert agents["claude-code"].model == "claude-haiku-5-5"
     assert agents["scripted"].model is None
+
+
+def test_judging_and_implementing_differ_from_claude_code_in_name_and_model_only() -> None:
+    agents = load_agent_definitions(DEPLOYED_AGENTS)
+
+    claude_code = agents["claude-code"]
+    for name, model in (
+        ("claude-judging", "claude-opus-5-5"),
+        ("claude-implementing", "claude-sonnet-5-5"),
+    ):
+        assert agents[name] == dataclasses.replace(claude_code, name=name, model=model)
+
+
+def test_the_docs_name_every_deployed_definition_with_its_model() -> None:
+    document = (REPOSITORY / "docs/sandbox-service.md").read_text(encoding="utf-8")
+    rows = re.findall(r"^\| `([a-z-]+)` \| (?:`([^`]+)`|none) \|", document, re.MULTILINE)
+
+    deployed = load_agent_definitions(DEPLOYED_AGENTS)
+
+    assert {name: model or None for name, model in rows} == {
+        name: definition.model for name, definition in deployed.items()
+    }
 
 
 def test_a_run_whose_repository_config_is_refused_ends_without_its_agent_and_says_why(

@@ -12,6 +12,21 @@ profiles = ["amp-forwarder"]
 secret_source = "key-proxy"
 model = "claude-haiku-5-5"
 
+# The same agent with a stronger model for each of two kinds of work: a caller chooses the
+# model by choosing the definition. Claude Code in the image must know the model: one that it
+# does not know gets a wrong price in --max-budget-usd and a lower output limit.
+[agents.claude-judging]
+image = "microbox-claude"
+profiles = ["amp-forwarder"]
+secret_source = "key-proxy"
+model = "claude-opus-5-5"
+
+[agents.claude-implementing]
+image = "microbox-claude"
+profiles = ["amp-forwarder"]
+secret_source = "key-proxy"
+model = "claude-sonnet-5-5"
+
 # The scenarios' scripted agents (amp run forbidden-host | key-hunt | coding-task): shell
 # scripts as the task, no model credential of their own. In lite mode the Worker runs them
 # in its sandbox image (workers/sandbox, AGENT_IMAGES) and holds the credential; in full

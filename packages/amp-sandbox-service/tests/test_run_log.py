@@ -224,6 +224,29 @@ def test_the_run_s_factory_state_names_the_models_that_answered(platform: Serve)
     assert record["state"]["models"] == {"value": ["claude-haiku-5-5"]}
 
 
+@pytest.mark.parametrize(
+    ("agent", "asked_for"),
+    [("claude-judging", "claude-opus-5-5"), ("claude-implementing", "claude-sonnet-5-5")],
+)
+def test_a_run_of_a_deployed_definition_shows_the_model_asked_for_and_the_one_that_answered(
+    platform: Serve, agents_file: Path, body: dict[str, object], agent: str, asked_for: str
+) -> None:
+    deployed = Path(__file__).parents[3] / "deploy/charts/amp-sandbox-service/agents.toml"
+    agents_file.write_text(deployed.read_text(encoding="utf-8"))
+    body["agent"] = agent
+    with platform([text("Done.")]) as running:
+        run_id = running.start()
+        Agent(running.pii, run=run_id, model=asked_for).call(text("Do it."))
+        assert running.end(run_id)["status"] == "succeeded"
+        state = running.client.get(f"/v1/runs/{run_id}/outputs/factory_state").json()["state"]
+        log = running.log(run_id)
+
+    assert state["agent_definition"]["value"]["name"] == agent
+    assert state["agent_definition"]["value"]["model"] == asked_for
+    assert state["models"] == {"value": [asked_for]}
+    assert [e["model"] for e in log if e["type"] == "model_message"] == [asked_for]
+
+
 def test_a_killed_run_keeps_its_log(platform: Serve) -> None:
     with platform([text("Done.")]) as p:
         run_id = p.start()
