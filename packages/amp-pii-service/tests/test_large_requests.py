@@ -100,7 +100,8 @@ def test_a_name_right_after_a_long_run_is_replaced(
     with serve_pii(upstream) as pii:
         ask(pii, "run-glued", f"{'-' * 600}Anna Becker came today.")
 
-    assert "Becker" not in received.text()
+    seen = received.text()
+    assert not [name for name in ("Anna", "Becker") if name in seen]
 
 
 def test_replacing_the_values_a_session_knows_does_not_block_the_event_loop(
