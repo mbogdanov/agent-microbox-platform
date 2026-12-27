@@ -29,6 +29,7 @@ from amp_pii_service.testing.run_log import (
     text,
     wait_until,
 )
+from amp_pii_service.turns import Steps
 from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
 
 PLANTED = ("Erika Mustermann", "erika.mustermann@example.com", "+49 30 12345678")
@@ -214,6 +215,10 @@ def test_tracing_a_run_changes_nothing_of_what_the_model_gets(serve_pii: ServePi
 
         def detect(self, text: str) -> list[Finding]:
             return [Finding(0, 4, "PERSON", "en", 1.0)] if text == "mail" else []
+
+        def scan(self, text: str) -> Steps[list[Finding]]:
+            yield
+            return self.detect(text)
 
     call: dict[str, Any] = {"type": "tool_use", "id": "toolu_1", "name": "mail", "input": {}}
     script = iter(([call], [text("Ok.")]))

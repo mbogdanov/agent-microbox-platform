@@ -21,6 +21,7 @@ from typing import Any, Protocol, cast
 
 from redis.asyncio import Redis
 from redis.exceptions import WatchError
+from starlette.concurrency import run_in_threadpool
 
 from amp_pii_service.pseudonyms import new_pseudonym
 
@@ -46,17 +47,15 @@ def _check_room(forward: Mapping[str, str]) -> None:
         raise MappingFullError("the session holds too many different personal values")
 
 
-def _new_pseudonyms(
-    values: Mapping[str, str], forward: Mapping[str, str], reverse: Mapping[str, str]
-) -> dict[str, str]:
+def _new_pseudonyms(values: Mapping[str, str], forward: Mapping[str, str]) -> dict[str, str]:
     """Pseudonyms for those of ``values`` (value -> entity type) a session does not know."""
     new: dict[str, str] = {}
-    taken: set[str] = set()
+    taken = set(forward.values())
     for value, entity_type in values.items():
         if value in forward:
             continue
         pseudonym = new_pseudonym(entity_type)
-        while pseudonym in reverse or pseudonym in taken:
+        while pseudonym in taken:
             pseudonym = new_pseudonym(entity_type)
         new[value] = pseudonym
         taken.add(pseudonym)
@@ -109,7 +108,7 @@ class InMemoryMappingStore:
     async def pseudonymize(self, session: str, values: Mapping[str, str]) -> dict[str, str]:
         with self._lock:
             entry = self._session(session)
-            new = _new_pseudonyms(values, entry.forward, entry.reverse)
+            new = _new_pseudonyms(values, entry.forward)
             entry.forward.update(new)
             entry.reverse.update({pseudonym: value for value, pseudonym in new.items()})
             return dict(entry.forward)
@@ -148,8 +147,8 @@ class RedisMappingStore:
                     await pipe.watch(forward_key, reverse_key)
                     # The client decodes responses, so hashes come back as str.
                     forward = cast(dict[str, str], await pipe.hgetall(forward_key))
-                    reverse_known = cast(dict[str, str], await pipe.hgetall(reverse_key))
-                    new = _new_pseudonyms(values, forward, reverse_known)
+                    # In a thread: with thousands of values it takes a while.
+                    new = await run_in_threadpool(_new_pseudonyms, values, forward)
                     pipe.multi()
                     if new:
                         reverse: Mapping[Any, Any] = {p: v for v, p in new.items()}

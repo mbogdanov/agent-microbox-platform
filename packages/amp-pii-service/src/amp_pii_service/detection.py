@@ -9,7 +9,8 @@ which by default downloads the public suffix list; here it uses the bundled snap
 """
 
 import threading
-from collections.abc import Collection, Sequence
+from bisect import bisect
+from collections.abc import Collection, Iterator, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Protocol
@@ -29,6 +30,7 @@ from spacy.lang.en.stop_words import STOP_WORDS as ENGLISH_STOP_WORDS
 from tldextract import TLDExtract
 
 from amp_pii_service.models import model_dir, pinned_models
+from amp_pii_service.turns import Steps, finish
 
 LANGUAGES = ("en", "de")
 
@@ -44,6 +46,13 @@ DEFAULT_ENTITIES = (
     "IP_ADDRESS",
 )
 DEFAULT_SCORE_THRESHOLD = 0.35
+
+#: A longer text is analysed in parts of this many characters: the analyzer's time grows with
+#: the square of the length, and nobody else has a turn before it is done.
+WINDOW = 4_000
+#: What the analyzer sees of the text on either side of a part. No personal value is longer
+#: (an e-mail address has at most 320 characters), so each is seen whole at least once.
+MARGIN = 500
 
 _PHONE_CONTEXT = ["phone", "number", "telephone", "cell", "mobile", "call", "tel", "telefon"]
 _PHONE_CONTEXT_DE = ["telefon", "tel", "handy", "mobil", "nummer", "rufnummer", "anrufen"]
@@ -66,6 +75,10 @@ class Detector(Protocol):
     """Finds PII in a text. Findings never overlap and are sorted by position."""
 
     def detect(self, text: str) -> list[Finding]: ...
+
+    def scan(self, text: str) -> Steps[list[Finding]]:
+        """:meth:`detect` in steps, of which none takes long, however long the text is."""
+        ...
 
 
 def guess_language(text: str) -> str:
@@ -103,11 +116,21 @@ def _recognizers(language: str) -> list[EntityRecognizer]:
 
 def resolve_overlaps(findings: Sequence[Finding]) -> list[Finding]:
     """Keep non-overlapping findings: the higher score wins, then the longer span."""
-    kept: list[Finding] = []
+    kept: list[Finding] = []  # sorted by position
     for finding in sorted(findings, key=lambda f: (-f.score, -(f.end - f.start), f.start)):
-        if all(finding.end <= other.start or finding.start >= other.end for other in kept):
-            kept.append(finding)
-    return sorted(kept, key=lambda f: f.start)
+        index = bisect(kept, finding.start, key=lambda f: f.start)
+        if index > 0 and kept[index - 1].end > finding.start:
+            continue
+        if index < len(kept) and kept[index].start < finding.end:
+            continue
+        kept.insert(index, finding)
+    return kept
+
+
+def _windows(length: int) -> Iterator[tuple[int, int]]:
+    """Where a text of ``length`` is cut: into parts of :data:`WINDOW`, without gaps."""
+    for start in range(0, max(length, 1), WINDOW):
+        yield start, min(start + WINDOW, length)
 
 
 class PresidioDetector:
@@ -152,9 +175,26 @@ class PresidioDetector:
         self._lock = threading.Lock()
 
     def detect(self, text: str) -> list[Finding]:
+        return finish(self.scan(text))
+
+    def scan(self, text: str) -> Steps[list[Finding]]:
         if not text.strip():
             return []
         language = guess_language(text)
+        findings: set[Finding] = set()
+        for start, end in _windows(len(text)):
+            offset = max(0, start - MARGIN)
+            findings.update(
+                finding
+                for finding in self._analyze(text[offset : end + MARGIN], offset, language)
+                # What is in the margin only is another window's to find, with more around it.
+                if finding.start < end and finding.end > start
+            )
+            yield
+        return resolve_overlaps(list(findings))
+
+    def _analyze(self, text: str, offset: int, language: str) -> Iterator[Finding]:
+        """What is found in ``text``, which begins at ``offset`` of the whole."""
         with self._lock:
             results = self._analyzer.analyze(
                 text,
@@ -162,10 +202,6 @@ class PresidioDetector:
                 entities=self._entities,
                 score_threshold=self._threshold,
             )
-        return resolve_overlaps(
-            [
-                Finding(r.start, r.end, r.entity_type, language, r.score)
-                for r in results
-                if r.end > r.start
-            ]
-        )
+        for r in results:
+            if r.end > r.start:
+                yield Finding(offset + r.start, offset + r.end, r.entity_type, language, r.score)

@@ -31,6 +31,7 @@ import json
 import math
 import ssl
 import time
+from collections import Counter as Counted
 from collections.abc import AsyncIterator, Awaitable, Callable, Sequence
 from pathlib import Path
 from typing import Any, cast
@@ -59,6 +60,7 @@ from amp_pii_service.run_log import CallRecorder
 from amp_pii_service.run_log_store import Full, InMemoryRunLogStore, RunLogFullError, RunLogStore
 from amp_pii_service.streaming import StreamMode, reidentify_stream
 from amp_pii_service.traces import CallTrace, RunTracer, TraceMapping
+from amp_pii_service.turns import Turns
 
 MESSAGES = "/v1/messages"
 COUNT_TOKENS = "/v1/messages/count_tokens"
@@ -273,13 +275,13 @@ def create_app(
 
     def count(findings: list[Finding], log_fields: dict[str, object]) -> None:
         counts: dict[str, int] = {}
-        for finding in findings:
-            metrics.detections.labels(
-                entity_type=finding.entity_type, language=finding.language
-            ).inc()
-            counts[finding.entity_type] = counts.get(finding.entity_type, 0) + 1
+        found = Counted((finding.entity_type, finding.language) for finding in findings)
+        for (entity_type, language), number in found.items():
+            metrics.detections.labels(entity_type=entity_type, language=language).inc(number)
+            counts[entity_type] = counts.get(entity_type, 0) + number
         log_fields["detections"] = counts
 
+    turns = Turns()
     traces: set[asyncio.Task[None]] = set()
 
     def trace(run_id: str, model_call: int, key: str) -> Callable[[CallTrace], None] | None:
@@ -310,7 +312,7 @@ def create_app(
         wrapped = {
             "messages": [{"role": "user", "content": [{"type": "text", "text": t} for t in texts]}]
         }
-        pseudonymized, findings = await pseudonymize_request(wrapped, key, detector, mapping)
+        pseudonymized, findings = await pseudonymize_request(wrapped, key, detector, mapping, turns)
         return [block["text"] for block in pseudonymized["messages"][0]["content"]], findings
 
     open_bytes = _OpenBytes()
@@ -405,7 +407,7 @@ def create_app(
 
         try:
             pseudonymized, findings = await pseudonymize_request(
-                body, key, detector, store, allow_unscanned_media=allow_unscanned_media
+                body, key, detector, store, turns, allow_unscanned_media=allow_unscanned_media
             )
         except UnsupportedContentError as problem:
             metrics.refusals.labels(reason="unsupported_content").inc()

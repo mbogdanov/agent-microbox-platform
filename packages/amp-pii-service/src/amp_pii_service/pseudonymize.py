@@ -10,16 +10,16 @@ A request is pseudonymized in two passes over every text that may carry PII:
 Text that already is a pseudonym is never pseudonymized again.
 """
 
-import re
+from collections import deque
 from collections.abc import Mapping, Sequence
 from typing import Any
 
-from starlette.concurrency import run_in_threadpool
-
 from amp_pii_service.detection import Detector, Finding
+from amp_pii_service.known_values import KnownValues
 from amp_pii_service.mapping import MappingStore
 from amp_pii_service.messages import rewrite_request, rewrite_response
 from amp_pii_service.pseudonyms import PATTERN
+from amp_pii_service.turns import Steps, Turns
 
 
 def _collect(body: dict[str, Any], allow_unscanned_media: bool) -> list[str]:
@@ -33,44 +33,32 @@ def _collect(body: dict[str, Any], allow_unscanned_media: bool) -> list[str]:
     return texts
 
 
-def _known_values_pattern(forward: Mapping[str, str]) -> re.Pattern[str] | None:
-    if not forward:
-        return None
-    parts: list[str] = []
-    for value in sorted(forward, key=len, reverse=True):
-        before = r"(?<!\w)" if re.match(r"\w", value[0]) else ""
-        after = r"(?!\w)" if re.match(r"\w", value[-1]) else ""
-        parts.append(before + re.escape(value) + after)
-    return re.compile("|".join(parts))
-
-
 def _replace(
-    text: str,
-    findings: Sequence[Finding],
-    forward: Mapping[str, str],
-    known: re.Pattern[str] | None,
-) -> str:
-    existing = [match.span() for match in PATTERN.finditer(text)]
+    text: str, findings: Sequence[Finding], forward: Mapping[str, str], known: KnownValues
+) -> Steps[str]:
+    existing = deque(match.span() for match in PATTERN.finditer(text))
     pieces: list[str] = []
     position = 0
     for finding in findings:
-        if any(finding.start < end and finding.end > start for start, end in existing):
+        yield
+        while existing and existing[0][1] <= finding.start:
+            existing.popleft()
+        if existing and existing[0][0] < finding.end:
             continue
         pieces.append(text[position : finding.start])
         pieces.append(forward[text[finding.start : finding.end]])
         position = finding.end
     pieces.append(text[position:])
     replaced = "".join(pieces)
-    if known is None:
-        return replaced
     # Second pass, outside pseudonyms only.
-    segments = PATTERN.split(replaced)
-    pseudonyms = [match.group(0) for match in PATTERN.finditer(replaced)]
     result: list[str] = []
-    for index, segment in enumerate(segments[:: PATTERN.groups + 1]):
-        result.append(known.sub(lambda match: forward[match.group(0)], segment))
-        if index < len(pseudonyms):
-            result.append(pseudonyms[index])
+    position = 0
+    for pseudonym in PATTERN.finditer(replaced):
+        yield
+        result.append((yield from known.replace(replaced[position : pseudonym.start()])))
+        result.append(pseudonym.group())
+        position = pseudonym.end()
+    result.append((yield from known.replace(replaced[position:])))
     return "".join(result)
 
 
@@ -79,26 +67,39 @@ async def pseudonymize_request(
     session: str,
     detector: Detector,
     store: MappingStore,
+    turns: Turns,
     *,
     allow_unscanned_media: bool = False,
 ) -> tuple[dict[str, Any], list[Finding]]:
     """The request with PII replaced by the session's pseudonyms, and what was detected.
 
     Raises :class:`amp_pii_service.messages.UnsupportedContentError` for content that cannot
-    be scanned, unscanned media included unless ``allow_unscanned_media``.
+    be scanned, unscanned media included unless ``allow_unscanned_media``. What takes the CPU
+    for long waits for the session's turn in ``turns``.
     """
     texts = sorted(set(_collect(body, allow_unscanned_media)))
 
-    def detect_all() -> dict[str, list[Finding]]:
-        return {text: detector.detect(text) for text in texts}
+    def detect_all() -> Steps[tuple[dict[str, list[Finding]], dict[str, str]]]:
+        detected: dict[str, list[Finding]] = {}
+        values: dict[str, str] = {}
+        for text in texts:
+            detected[text] = yield from detector.scan(text)
+            values.update((text[f.start : f.end], f.entity_type) for f in detected[text])
+            yield
+        return detected, values
 
-    detected = await run_in_threadpool(detect_all)
-    values = {
-        text[f.start : f.end]: f.entity_type for text, found in detected.items() for f in found
-    }
+    detected, values = await turns.run(session, detect_all())
     forward = await store.pseudonymize(session, values)
-    known = _known_values_pattern(forward)
-    replaced = {text: _replace(text, detected[text], forward, known) for text in texts}
+
+    def replace_all() -> Steps[dict[str, str]]:
+        known = yield from KnownValues.of(forward)
+        replaced: dict[str, str] = {}
+        for text in texts:
+            replaced[text] = yield from _replace(text, detected[text], forward, known)
+            yield
+        return replaced
+
+    replaced = await turns.run(session, replace_all())
     findings = [finding for found in detected.values() for finding in found]
     rewritten = rewrite_request(
         body, lambda text: replaced[text], allow_unscanned_media=allow_unscanned_media

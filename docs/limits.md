@@ -24,6 +24,8 @@ What AMP does **not** protect against, and what it only proves indirectly. Knowi
 ## PII limits
 
 - **Images and non-text documents are refused, not scanned.** The PII service has no OCR and does not read PDFs, so it cannot find personal data in an image block or in a document without a plain text source. By default it refuses a request that contains one with `400 invalid_request_error`, and nothing is forwarded; a coding agent that reads a screenshot or a PDF in its workspace gets that error. `--allow-unscanned-media` (chart value `allowUnscannedMedia`) lets them through unscanned, with a warning in the log at startup: whatever personal data they show then reaches the model provider in clear. Thinking blocks pass unchanged either way: they are the model's own output being replayed, and their signature forbids changing them.
+- **Large requests slow the others down a little, and more of them slow them down more.** The PII service scans and replaces on one CPU, in slices of about a tenth of a second, and takes the sessions in turn. So a small call waits, twice, for one slice of every other session that has work. With one request of 20,000 e-mail addresses under way, another session's call took at most 0.24 s instead of 0.02 s (measured on 4 cores on 2026-12-27). The calls of one session wait for each other.
+- **A value longer than 500 characters may be found only in part.** A text of more than 4,000 characters is scanned in parts, each with 500 characters of what surrounds it. Nothing between the parts is left out, and no real address, number or name is that long.
 
 ## Corpus limits
 

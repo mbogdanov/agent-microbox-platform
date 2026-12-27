@@ -17,6 +17,7 @@ from amp_corpus import ENTITY_TYPES, PiiLabel, Posting, corpus_file, dumps
 from amp_eval.cli import default_baseline, main
 from amp_eval.pii import Baseline
 from amp_pii_service.detection import Finding
+from amp_pii_service.turns import Steps
 
 GERMAN = "Kontakt: Lena Brandt, Tel. 030 1234567, lena@brandt.example.com"
 ENGLISH = "Call Tom Hartley on 020 7946 0123. Ref 2026-0001."
@@ -35,6 +36,10 @@ class ScriptedDetector:
             for match in re.finditer(re.escape(value), text)
         ]
         return sorted(findings, key=lambda f: f.start)
+
+    def scan(self, text: str) -> Steps[list[Finding]]:
+        yield
+        return self.detect(text)
 
 
 def posting(id_: str, language: str, text: str, planted: Mapping[str, str]) -> Posting:

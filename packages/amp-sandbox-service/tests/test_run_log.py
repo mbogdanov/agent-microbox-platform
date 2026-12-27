@@ -29,6 +29,7 @@ from amp_pii_service.testing import (
     static_verifier,
 )
 from amp_pii_service.testing.run_log import Agent, bash, model, result, text
+from amp_pii_service.turns import Steps
 from amp_sandbox.fake import FakeBackend
 from amp_sandbox.testing.contract import commit_all
 from amp_sandbox_service.app import create_app
@@ -42,6 +43,10 @@ Entry = dict[str, Any]
 class _NothingPersonal:
     def detect(self, text: str) -> list[Finding]:
         return []
+
+    def scan(self, text: str) -> Steps[list[Finding]]:
+        yield
+        return self.detect(text)
 
 
 class Platform:

@@ -11,7 +11,8 @@ from concurrent.futures import ThreadPoolExecutor
 from typing import Any
 
 import httpx
-from amp_pii_service.app import session_key
+from amp_pii_service.app import PII_DETECTIONS_HEADER, session_key
+from amp_pii_service.detection import WINDOW
 from amp_pii_service.mapping import InMemoryMappingStore
 from amp_pii_service.testing import FORWARDER, Recorder, ServePii, forwarder_headers
 
@@ -74,3 +75,25 @@ def test_replacing_the_values_a_session_knows_does_not_block_the_event_loop(
         )
 
     assert max(others) < 1
+
+
+def test_a_value_where_a_long_text_is_cut_is_replaced(
+    serve_pii: ServePii, echo_upstream: tuple[str, Recorder]
+) -> None:
+    upstream, received = echo_upstream
+    text = ""
+    values: list[str] = []
+    for part in range(1, 13):
+        # Each lies across the end of a part, or begins or ends there.
+        value = f"erika{part}.mustermann{part}@example.com"
+        start = part * WINDOW - (part - 1) * len(value) // 11
+        text += "word " * WINDOW
+        text = f"{text[: start - 1]} {value} "
+        values.append(value)
+    with serve_pii(upstream) as pii:
+        answer = ask(pii, "run-long", text)
+
+    assert answer.json()["content"][0]["text"] == f"You said: {text}"
+    seen = received.text()
+    assert not [value for value in values if value in seen or value.split("@")[0] in seen]
+    assert answer.headers[PII_DETECTIONS_HEADER] == str(len(values))
