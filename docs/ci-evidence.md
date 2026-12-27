@@ -41,6 +41,13 @@ Status: implemented. The mock path ran end to end on CI on 2026-12-20 ([run](htt
 
 The path filters of `push` and `pull_request` name what the run depends on: the workflow and `.github/ci-evidence/`, `./setup` and `./teardown` with all of `deploy/` (the upstream switch and its values files, the shared functions, the charts), what goes into AMP's images (`crates/`, `packages/`, the Cargo and uv files) and the recording's tape. So most pull requests with code run it, about a quarter of an hour on a hosted runner with no credential and no model call; it is not a required check. `packages/amp-eval/tests/test_ci_evidence_workflow.py` follows the workflow's steps through the scripts, the helmfile and the Dockerfiles, and fails when a file it finds there is not named. The filters cannot start `evidence-claude`, which runs on the schedule and by dispatch only.
 
+### Which run waits for which
+
+A run waits for an earlier one of its concurrency group, and a run of `evidence-claude` holds its group also while it waits for its approval. So Claude and the mock have a group each:
+
+- **Two runs with Claude never run at the same time.** While one runs or waits for its approval, the next one waits; of several that wait, GitHub keeps the newest.
+- **A mock run waits only for an earlier mock run of the same branch or pull request,** never for a run with Claude.
+
 ## The cost ceiling
 
 `python -m amp_eval.evidence budget` runs on the runner, outside the box and the cluster, and reads what the key proxy, the only holder of the credential, logged for each call: the model and the token counts, cache writes and reads included (`crates/key-proxy`, [log lines](../crates/key-proxy/README.md#log-lines)). It prices each call at Anthropic's prices (`amp_eval.cost.PRICING`: Haiku 5.5 $0.10/$0.50 per million tokens, $0.50/$2.50 above 100K input tokens; a cache write at twice the input price, the one-hour price; a read at a tenth). When the spend plus a reserve of $0.25 for calls still in flight (two calls at Haiku's worst case: 200K input tokens at the long-context price and 8192 output tokens) reaches **$1**, it pulls the kill switch (`amp kill`): the key proxy refuses every call within seconds and the sandbox service ends the run. It also pulls it at once when a call names a model without a price (its cost cannot be bounded) and when its log stream ends early (later calls would go unseen: fail closed). A call whose answer names no model is priced as the dearest model with a price. Its state, `budget.json`, is part of the artefact.

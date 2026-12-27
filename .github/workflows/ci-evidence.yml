@@ -77,9 +77,15 @@ on:
 
 permissions: {}
 
-# A paid run is never cancelled halfway.
+# A run holds its group from its start, also while evidence-claude waits for its approval. So
+# the runs that evidence-claude is for (its `if`) have a group of their own, and a mock run
+# waits for none of them (ticket #98). A paid run is never cancelled halfway, and two never
+# run at the same time.
 concurrency:
-  group: ci-evidence-${{ github.ref }}
+  group: >-
+    ci-evidence-${{ github.ref }}-${{ github.ref == 'refs/heads/main' &&
+    (github.event_name == 'schedule' ||
+    (github.event_name == 'workflow_dispatch' && inputs.upstream == 'claude')) && 'claude' || 'mock' }}
   cancel-in-progress: false
 
 env:
