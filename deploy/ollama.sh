@@ -88,6 +88,12 @@ amp_upstream_choose() {
       "On WSL2 the GPU comes from the Windows NVIDIA driver (no Linux driver in WSL);" \
       "'nvidia-smi' must work in this distribution. Or run ./setup --upstream mock."
   fi
+  # Here, not when Ollama is installed: by then k3s is.
+  if [ "$AMP_UPSTREAM" = ollama ] && ! command -v ollama >/dev/null 2>&1 &&
+    ! command -v zstd >/dev/null 2>&1; then
+    amp_die "zstd is missing; Ollama is not installed, and its archive is unpacked with it" \
+      "On Debian or Ubuntu: sudo apt-get install -y zstd"
+  fi
   if [ "$AMP_UPSTREAM" = ollama ]; then
     local vram=${gpu##*, }
     if [ "${vram%%[!0-9]*}" -lt "$OLLAMA_MIN_VRAM_MIB" ] 2>/dev/null; then
@@ -172,21 +178,12 @@ amp_version_at_least() {
 # Ollama as its own installer sets it up: the archive under /usr/local, a system user
 # ollama, a systemd unit. Only when no Ollama is here.
 amp_ollama_install() {
-  if [ -z "$OLLAMA_SHA256" ]; then
-    amp_die "Ollama is not installed, and its download is not pinned yet (OLLAMA_SHA256 in deploy/pins.env is empty)" \
-      "Install Ollama $OLLAMA_MIN_VERSION or newer yourself (https://ollama.com/download/linux), then run ./setup again;" \
-      "or pin the archive: download $OLLAMA_ASSET of $OLLAMA_VERSION, check it against the release's" \
-      "sha256sum.txt, and put its SHA-256 into OLLAMA_SHA256."
-  fi
   local scratch
   scratch=$(mktemp -d)
   amp_info "downloading Ollama $OLLAMA_VERSION (about 2 GB with its CUDA libraries)"
   amp_fetch "https://github.com/ollama/ollama/releases/download/$OLLAMA_VERSION/$OLLAMA_ASSET" \
     "$scratch/$OLLAMA_ASSET" "$OLLAMA_SHA256"
-  case $OLLAMA_ASSET in
-    *.tar.zst) amp_sudo tar --zstd -xf "$scratch/$OLLAMA_ASSET" -C "$AMP_OLLAMA_PREFIX" ;;
-    *) amp_sudo tar -xzf "$scratch/$OLLAMA_ASSET" -C "$AMP_OLLAMA_PREFIX" ;;
-  esac
+  amp_sudo tar --zstd -xf "$scratch/$OLLAMA_ASSET" -C "$AMP_OLLAMA_PREFIX"
   rm -rf "$scratch"
   if ! id ollama >/dev/null 2>&1; then
     amp_sudo useradd --system --shell /bin/false --user-group --create-home --home-dir "$AMP_OLLAMA_HOME" ollama

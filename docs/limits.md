@@ -59,7 +59,7 @@ With `./setup --upstream ollama` ([setup](setup.md#the-ollama-option)) the key p
 - **Ollama depends on k3s.** The bridge address exists only while k3s's pod network does. At boot Ollama retries until it is there (its drop-in removes the start limit); while k3s is stopped, Ollama is down, for your own use too. It no longer answers on loopback: your own `ollama` commands need `OLLAMA_HOST=<gateway>:11434`.
 - **Only with flannel.** The bridge is flannel's, k3s's default network. A k3s that was there before setup with another CNI has no `cni0`, and setup stops rather than bind Ollama wider.
 - **No request to Ollama carries a credential, so none can leak there,** but neither can the key proxy prove to Ollama who it is: whatever reaches Ollama is served.
-- **Two pins are still open.** `OLLAMA_SHA256` (the release archive) and `OLLAMA_MODEL_DIGEST` (the model's manifest) in `deploy/pins.env` were written where neither could be downloaded. Until the archive's SHA-256 is pinned, setup does not install Ollama; until the digest is pinned, setup prints the one it pulled instead of checking it.
+- **One pin is still open.** `OLLAMA_MODEL_DIGEST` (the model's manifest) in `deploy/pins.env` was written where the model could not be downloaded. Until it is pinned, setup prints the digest it pulled instead of checking it.
 - **Ollama on the GPU is outside the box's boundary.** It is a large program running as its own user on the host, parsing model files and prompts from the platform. A prompt that exploits it runs on the host, not in a microVM.
 - **Only on the reference machine.** CI has no GPU: the Ollama path is proven in T1 against a fake Ollama with Ollama's quirks, and against the real one only by the reference-machine test, run by hand.
 
