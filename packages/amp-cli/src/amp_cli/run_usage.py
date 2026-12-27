@@ -22,17 +22,16 @@ def show_usage(run: Mapping[str, object], err: TextIO) -> None:
 
 def _cost(usage: dict[str, Any]) -> str:
     models, cost, incomplete = usage["models"], usage["cost_usd"], usage["incomplete"]
+    more = "" if incomplete is None else f"; the tokens can be more: {incomplete}"
     if usage["free_of_charge"]:
-        return "free of charge" + (
-            f"; the tokens can be more: {incomplete}" if incomplete is not None else ""
-        )
+        return f"free of charge{more}"
     if not models:
         return "none, the run made no model call" if cost == 0 else f"unknown: {incomplete}"
     if cost is None:
         if usage["free_of_charge"] is None:
-            return "unknown, because it is not known which model upstream answered"
+            return f"unknown, because it is not known which model upstream answered{more}"
         unpriced = [_name(model) for model in models if model["cost_usd"] is None]
-        return f"unknown, there is no price for {', '.join(unpriced)}"
+        return f"unknown, there is no price for {', '.join(unpriced)}{more}"
     said = f"{_dollars(cost)} at the list prices of {usage['prices_of']}"
     return said if incomplete is None else f"at least {said}: {incomplete}"
 

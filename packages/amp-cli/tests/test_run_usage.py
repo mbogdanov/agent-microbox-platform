@@ -109,6 +109,15 @@ def test_an_ended_run_is_shown_with_its_tokens_per_model_and_its_cost(command: l
             {"incomplete": "a gap", "cost_usd": 0, "free_of_charge": True},
             "amp: cost: free of charge; the tokens can be more: a gap",
         ),
+        (
+            {
+                "models": [{**OPUS, "model": "claude-opus-9", "cost_usd": None}],
+                "cost_usd": None,
+                "incomplete": "a gap",
+            },
+            "amp: cost: unknown, there is no price for claude-opus-9;"
+            " the tokens can be more: a gap",
+        ),
         ({"models": [], "cost_usd": 0}, "amp: cost: none, the run made no model call"),
         (
             {"models": [], "cost_usd": None, "incomplete": "a gap"},

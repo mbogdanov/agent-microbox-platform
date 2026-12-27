@@ -153,7 +153,7 @@ class CallRecorder:
     async def end(self) -> None:
         """End the call, unless what the agent got of it cannot be stored: see above."""
         self._trace.output += map(told, self._raw.cut_off())
-        if self._raw.model is not None:
+        if self._raw.model is not None or self._raw.usage:
             self._trace.model, self._trace.usage = self._raw.model, self._raw.usage
             self._usage_complete = self._raw.ended and bool(self._raw.usage)
         try:

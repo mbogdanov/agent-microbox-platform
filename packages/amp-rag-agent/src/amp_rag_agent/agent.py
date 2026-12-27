@@ -18,6 +18,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Literal
 
+from amp_common.prices import price_of
 from amp_corpus import Posting
 
 from amp_rag_agent.answer import ANSWER_TOOL, citation_holds, parse_answer, system_blocks
@@ -30,10 +31,6 @@ from amp_rag_agent.tracing import Json, Observation, Tracer, session_digest
 DEFAULT_MODEL = "claude-haiku-5-5"
 DEFAULT_K = 5
 REFUSAL = "The job postings I have do not answer this question."
-
-#: USD per million input and output tokens, for the cost in traces. Claude Haiku 5.5 is
-#: priced for prompts up to 100K tokens; a RAG prompt with five postings stays far below.
-PRICES: Mapping[str, tuple[float, float]] = {"claude-haiku-5-5": (0.10, 0.50)}
 
 RefusalReason = Literal["model", "no_valid_citation", "no_structured_answer"]
 
@@ -61,15 +58,13 @@ class Answer:
 
 
 def cost(model: str, input_tokens: int, output_tokens: int) -> dict[str, float] | None:
-    """The call's cost in USD, if the model's price is known."""
-    price = PRICES.get(model)
+    """The call's cost in USD for its trace, if the model's price is known."""
+    price = price_of(model)
     if price is None:
         return None
-    return {
-        "input": input_tokens * price[0] / 1e6,
-        "output": output_tokens * price[1] / 1e6,
-        "total": (input_tokens * price[0] + output_tokens * price[1]) / 1e6,
-    }
+    total = price.cost(input_tokens, output_tokens)
+    from_input = price.cost(input_tokens, 0)
+    return {"input": from_input, "output": total - from_input, "total": total}
 
 
 class RagAgent:

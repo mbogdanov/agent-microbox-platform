@@ -1,8 +1,9 @@
 """What a model call used, in the run log: from the answer of the model, whatever becomes of
 the call (``docs/run-interface.md``, Usage)."""
 
+import contextlib
 import json
-from collections.abc import Generator
+from collections.abc import Generator, Sequence
 from contextlib import contextmanager
 from typing import Any
 
@@ -10,6 +11,7 @@ import httpx
 import pytest
 from amp_conformance import serve_asgi
 from amp_pii_service import run_log_store
+from amp_pii_service.run_log_store import InMemoryRunLogStore, Line
 from amp_pii_service.testing import ServePii, forwarder_headers
 from amp_pii_service.testing.run_log import MODEL, RUN, Agent, entries, read, text, wait_until
 
@@ -113,6 +115,37 @@ def test_a_count_that_a_later_event_leaves_out_or_nulls_is_kept(serve_pii: Serve
     with answering(*STREAM[:4], end, STREAM[5]) as upstream, serve_pii(upstream) as pii:
         sent(pii, stream=True)
         assert entries(pii, "usage") == [USED]
+
+
+def test_a_streamed_answer_that_names_no_model_keeps_its_tokens(serve_pii: ServePii) -> None:
+    unnamed = event("message_start", message={"usage": {**USAGE, "output_tokens": 1}})
+    with answering(unnamed, *STREAM[1:]) as upstream, serve_pii(upstream) as pii:
+        sent(pii, stream=True)
+        [used] = entries(pii, "usage")
+
+    assert used == {name: value for name, value in USED.items() if name != "model"}
+
+
+class _LosingUsage(InMemoryRunLogStore):
+    """Stores everything but what a call used."""
+
+    async def append(self, run_id: str, lines: Sequence[Line], **options: Any) -> list[bool]:
+        if any('"usage"' in line.text for line in lines):
+            raise ConnectionError("out of memory")
+        return await super().append(run_id, lines, **options)
+
+
+@STREAMED
+def test_a_call_whose_usage_cannot_be_stored_stays_open(stream: bool, serve_pii: ServePii) -> None:
+    """So the sandbox service writes a gap when the run ends, and the cost is incomplete."""
+    answer = STREAM if stream else [json.dumps(MESSAGE).encode()]
+    with answering(*answer) as upstream, serve_pii(upstream, run_log=_LosingUsage()) as pii:
+        with contextlib.suppress(httpx.HTTPError):
+            sent(pii, stream=stream)
+        page = read(pii)
+
+    assert "usage" not in [e["type"] for e in page["entries"]]
+    assert page["open_calls"] == 1
 
 
 def test_a_call_that_the_agent_hangs_up_on_says_what_it_had_used(serve_pii: ServePii) -> None:
