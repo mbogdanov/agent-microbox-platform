@@ -89,6 +89,10 @@ The models are chosen by a sample of the core conformance texts and invented PII
 
 Entities pseudonymized by default: `PERSON`, `EMAIL_ADDRESS`, `PHONE_NUMBER`, `IBAN_CODE`, `CREDIT_CARD`, `IP_ADDRESS`. Left out on purpose: `LOCATION` (city names are rarely identifying alone, and the models tag "Testville" or "Sunny" as places), `ORGANIZATION`, `DATE_TIME`, `NRP` and `URL` (prompts and code are full of them). A false positive costs little: it is re-identified in the answer.
 
+A text of more than 4,000 characters is scanned in parts, each with 500 characters of what surrounds it, because Presidio's time grows with the square of the length. For the same reason spaCy's tokenizer gets a run of more than 200 characters without a space in pieces.
+
+Scanning a request and replacing what was found or is known runs outside the event loop, in slices of about 0.05 to 0.4 seconds. After each slice another session has its turn, so a large request holds up the others for a slice at a time and not until it is done. The calls of one session wait for each other. [What remains](../../docs/limits.md#pii-limits).
+
 The recognizers are built explicitly. Presidio's e-mail recognizer normally downloads the public suffix list through `tldextract`; here it uses the bundled snapshot, so the service never reaches the network except for its upstream, Redis and the API server.
 
 ### Model pins

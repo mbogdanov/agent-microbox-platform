@@ -49,6 +49,7 @@ class KnownValues:
                 yield
             if piece.start() < position or piece.group() not in self._tree:
                 continue
+            yield
             found = self._longest(text, piece.start())
             if found is not None:
                 end, replacement = found

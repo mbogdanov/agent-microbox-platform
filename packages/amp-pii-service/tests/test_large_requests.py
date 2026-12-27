@@ -11,6 +11,7 @@ from concurrent.futures import ThreadPoolExecutor
 from typing import Any
 
 import httpx
+import pytest
 from amp_pii_service.app import PII_DETECTIONS_HEADER, session_key
 from amp_pii_service.detection import WINDOW
 from amp_pii_service.mapping import InMemoryMappingStore
@@ -58,6 +59,37 @@ def test_another_session_is_answered_while_a_large_request_is_scanned(
     assert max(others) < large / 3
     seen = received.text()
     assert not [address for address in addresses if address in seen]
+
+
+def test_another_session_is_answered_while_a_long_run_of_punctuation_is_scanned(
+    serve_pii: ServePii, echo_upstream: tuple[str, Recorder]
+) -> None:
+    upstream, _ = echo_upstream
+    with serve_pii(upstream) as pii:
+        *others, large = times_while(
+            lambda: ask(pii, "run-large", "=" * 60_000),
+            lambda: ask(pii, "run-small", "Say hello."),
+        )
+
+    assert max(others) < large / 3
+
+
+@pytest.mark.parametrize("run", ["=" * 450, '{"a":[1,"b"]},' * 40, "x" * 450])
+def test_values_in_and_around_a_long_run_without_spaces_are_replaced(
+    run: str, serve_pii: ServePii, echo_upstream: tuple[str, Recorder]
+) -> None:
+    upstream, received = echo_upstream
+    text = (
+        f"My colleague Erika Mustermann wrote {run},erika@example.com,{run} yesterday. "
+        "Please tell Jonas Weber about it."
+    )
+    with serve_pii(upstream) as pii:
+        answer = ask(pii, "run-long", text)
+
+    assert answer.json()["content"][0]["text"] == f"You said: {text}"
+    seen = received.text()
+    values = ("Erika Mustermann", "Jonas Weber", "erika@example.com")
+    assert not [value for value in values if value in seen]
 
 
 def test_replacing_the_values_a_session_knows_does_not_block_the_event_loop(

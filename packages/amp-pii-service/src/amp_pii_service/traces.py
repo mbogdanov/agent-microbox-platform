@@ -49,19 +49,20 @@ def told(item: Item | Entry) -> Entry:
 
 
 class TraceMapping:
-    """A session's pseudonyms, and those of values that only its traces hold, which the
-    session never gets."""
+    """A run's pseudonyms, and those of values that only its traces hold, which the run never
+    gets: they are in the session this mapping is used with."""
 
-    def __init__(self, store: MappingStore) -> None:
+    def __init__(self, store: MappingStore, run: str) -> None:
         self._store = store
+        self._run = run
 
     async def pseudonymize(self, session: str, values: Mapping[str, str]) -> dict[str, str]:
-        known = await self._store.pseudonymize(session, {})
+        known = await self._store.pseudonymize(self._run, {})
         new = {value: kind for value, kind in values.items() if value not in known}
-        return {**await self._store.pseudonymize(f"{session}\x00trace", new), **known}
+        return {**await self._store.pseudonymize(session, new), **known}
 
     async def reidentify(self, session: str, pseudonyms: Iterable[str]) -> dict[str, str]:
-        return await self._store.reidentify(session, pseudonyms)
+        return await self._store.reidentify(self._run, pseudonyms)
 
 
 @dataclass

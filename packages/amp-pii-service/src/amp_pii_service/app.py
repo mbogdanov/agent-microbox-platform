@@ -26,12 +26,12 @@ type; nothing goes upstream.
 """
 
 import asyncio
+import collections
 import hashlib
 import json
 import math
 import ssl
 import time
-from collections import Counter as Counted
 from collections.abc import AsyncIterator, Awaitable, Callable, Sequence
 from pathlib import Path
 from typing import Any, cast
@@ -275,7 +275,7 @@ def create_app(
 
     def count(findings: list[Finding], log_fields: dict[str, object]) -> None:
         counts: dict[str, int] = {}
-        found = Counted((finding.entity_type, finding.language) for finding in findings)
+        found = collections.Counter((finding.entity_type, finding.language) for finding in findings)
         for (entity_type, language), number in found.items():
             metrics.detections.labels(entity_type=entity_type, language=language).inc(number)
             counts[entity_type] = counts.get(entity_type, 0) + number
@@ -291,7 +291,8 @@ def create_app(
         observation = run_tracer.start(run_id, model_call)
 
         async def mask(texts: Sequence[str]) -> list[str]:
-            return (await pseudonymize_all(texts, key, TraceMapping(store)))[0]
+            # A session of its own, so that the run's next call does not wait for this.
+            return (await pseudonymize_all(texts, f"{key}\x00trace", TraceMapping(store, key)))[0]
 
         async def send(call: CallTrace, end_ns: int) -> None:
             try:

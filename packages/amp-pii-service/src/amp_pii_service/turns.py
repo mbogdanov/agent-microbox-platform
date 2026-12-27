@@ -1,9 +1,9 @@
 """Turns at the CPU for the sessions' work, so that nobody's large request holds up the others.
 
 Scanning a text for personal data and replacing it is Python: it takes the CPU for itself,
-minutes for a very large request. So one thread does it for everybody, a slice at a time: after
-a slice, the session that has waited longest has its turn. A call then waits for one slice
-of each other session that has work, however large that is, and the event loop never waits.
+minutes for a very large request. So it is done outside the event loop, by one thread at a time
+and a slice at a time: after a slice, the session that has waited longest has its turn. A call
+then waits for one slice of each other session that has work, however large that is.
 """
 
 import asyncio
@@ -15,7 +15,8 @@ from starlette.concurrency import run_in_threadpool
 
 #: Work that can be put aside at every ``yield``, and what it comes to.
 type Steps[T] = Generator[None, None, T]
-#: After this time a slice ends with the step it is at.
+#: After this time a slice ends with the step it is at. The longest steps, the parts of a long
+#: text that the detector scans, take about as long again.
 SLICE_SECONDS = 0.05
 
 
