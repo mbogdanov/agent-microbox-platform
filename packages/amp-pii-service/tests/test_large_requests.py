@@ -1,0 +1,76 @@
+"""One session's large request does not hold up the others.
+
+The service, the callers and the clock share this process, so the times are compared with
+bounds that are far from both what they are and what they were when the others had to wait.
+"""
+
+import asyncio
+import time
+from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor
+from typing import Any
+
+import httpx
+from amp_pii_service.app import session_key
+from amp_pii_service.mapping import InMemoryMappingStore
+from amp_pii_service.testing import FORWARDER, Recorder, ServePii, forwarder_headers
+
+
+def ask(url: str, run_id: str, text: str) -> httpx.Response:
+    body: dict[str, Any] = {
+        "model": "claude-haiku-5-5",
+        "max_tokens": 16,
+        "messages": [{"role": "user", "content": text}],
+    }
+    return httpx.post(
+        f"{url}/v1/messages", headers=forwarder_headers(run_id), json=body, timeout=120
+    )
+
+
+def times_while(large: Callable[[], httpx.Response], small: Callable[[], object]) -> list[float]:
+    """How long each call of ``small`` took, made one after the other while ``large`` runs;
+    then how long ``large`` took."""
+    times: list[float] = []
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        began = time.monotonic()
+        running = pool.submit(large)
+        time.sleep(0.2)  # until it is under way
+        while not running.done():
+            start = time.monotonic()
+            small()
+            times.append(time.monotonic() - start)
+        assert running.result().status_code == 200
+        return [*times, time.monotonic() - began]
+
+
+def test_another_session_is_answered_while_a_large_request_is_scanned(
+    serve_pii: ServePii, echo_upstream: tuple[str, Recorder]
+) -> None:
+    upstream, received = echo_upstream
+    addresses = [f"person{i}@example{i % 97}.com" for i in range(3000)]
+    text = "\n".join(f"Contact {address} for the order." for address in addresses)
+    with serve_pii(upstream) as pii:
+        *others, large = times_while(
+            lambda: ask(pii, "run-large", text), lambda: ask(pii, "run-small", "Say hello.")
+        )
+
+    assert max(others) < large / 3
+    seen = received.text()
+    assert not [address for address in addresses if address in seen]
+
+
+def test_replacing_the_values_a_session_knows_does_not_block_the_event_loop(
+    serve_pii: ServePii, echo_upstream: tuple[str, Recorder]
+) -> None:
+    upstream, _ = echo_upstream
+    known = {f"person{i}@example{i % 97}.com": "EMAIL_ADDRESS" for i in range(8000)}
+    store = InMemoryMappingStore(ttl_seconds=3600)
+    asyncio.run(store.pseudonymize(session_key(FORWARDER, "run-large"), known))
+    text = "The build is done and nothing failed. " * 1500
+    with serve_pii(upstream, store=store) as pii:
+        # Not served, so the answer needs the event loop and nothing else.
+        *others, _ = times_while(
+            lambda: ask(pii, "run-large", text), lambda: httpx.get(f"{pii}/", timeout=120)
+        )
+
+    assert max(others) < 1
