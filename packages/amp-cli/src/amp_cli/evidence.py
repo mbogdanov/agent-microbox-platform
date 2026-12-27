@@ -455,14 +455,17 @@ BLOCKS: tuple[Block, ...] = (
                 "workflow",
                 sources=(f"{_E}/ci-evidence/coding-task.tape",),
             ),
+            Item(
+                f"{_E}/own-repository/README.md",
+                "AMP solves a ticket of its own repository: where the evidence was made, "
+                "and what was left out of it",
+                f"by hand, about {_PROOF_RUN}",
+                "owner",
+                committed=True,
+            ),
             *(
                 Item(f"{_E}/own-repository/{name}", what, _PROOF_RUN, "owner", committed=True)
                 for name, what in (
-                    (
-                        "README.md",
-                        "AMP solves a ticket of its own repository: where the evidence was made, "
-                        "and what was left out of it",
-                    ),
                     ("patch.diff", "that run's patch, the first commit of PR #129"),
                     ("checks.jsonl", "the repository's seven checks on that patch, all passed"),
                     (
