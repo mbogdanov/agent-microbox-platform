@@ -57,10 +57,11 @@ WINDOW = 4_000
 #: (an e-mail address has at most 320 characters), so each is seen whole at least once.
 MARGIN = 500
 #: How many characters without a space spaCy's tokenizer gets at once.
-MAX_RUN = 200
-_LONG_RUN = re.compile(rf"\S{{{MAX_RUN + 1},}}")
+MAX_RUN = 500
+#: With the space after it: spaCy keeps one space with the word before it.
+_LONG_RUN = re.compile(rf"\S{{{MAX_RUN + 1},}} ?")
 #: A piece of such a run: it does not end within a word, unless the word alone is too long.
-_RUN_PIECE = re.compile(rf"\S{{1,{MAX_RUN}}}(?:(?<!\w)|(?!\w))|\S{{1,{MAX_RUN}}}")
+_RUN_PIECE = re.compile(rf"(?:\S{{1,{MAX_RUN}}}(?:(?<!\w)|(?!\w))|\S{{1,{MAX_RUN}}}) ?")
 _WORD = re.compile(r"\S+")
 
 _PHONE_CONTEXT = ["phone", "number", "telephone", "cell", "mobile", "call", "tel", "telefon"]
@@ -117,8 +118,8 @@ class _PiecewiseTokenizer:
 
     spaCy takes the punctuation around such a run off one by one and looks at all the rest each
     time: 5,000 times ``=`` took 5 s. So a longer run than :data:`MAX_RUN` is cut, between
-    words where there are any. Only what spaCy makes of the text depends on it (names); the
-    patterns of the other recognizers see it whole.
+    words where there are any. Only what spaCy makes of the text depends on it (names, and the words
+    around a value); the patterns of the other recognizers see it whole.
     """
 
     def __init__(self, tokenizer: Any) -> None:

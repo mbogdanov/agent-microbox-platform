@@ -67,14 +67,14 @@ def test_another_session_is_answered_while_a_long_run_of_punctuation_is_scanned(
     upstream, _ = echo_upstream
     with serve_pii(upstream) as pii:
         *others, large = times_while(
-            lambda: ask(pii, "run-large", "=" * 60_000),
+            lambda: ask(pii, "run-large", "=" * 100_000),
             lambda: ask(pii, "run-small", "Say hello."),
         )
 
     assert max(others) < large / 3
 
 
-@pytest.mark.parametrize("run", ["=" * 450, '{"a":[1,"b"]},' * 40, "x" * 450])
+@pytest.mark.parametrize("run", ["=" * 600, '{"a":[1,"b"]},' * 40, "x" * 600])
 def test_values_in_and_around_a_long_run_without_spaces_are_replaced(
     run: str, serve_pii: ServePii, echo_upstream: tuple[str, Recorder]
 ) -> None:
@@ -90,6 +90,17 @@ def test_values_in_and_around_a_long_run_without_spaces_are_replaced(
     seen = received.text()
     values = ("Erika Mustermann", "Jonas Weber", "erika@example.com")
     assert not [value for value in values if value in seen]
+
+
+def test_a_name_right_after_a_long_run_is_replaced(
+    serve_pii: ServePii, echo_upstream: tuple[str, Recorder]
+) -> None:
+    # The run ends within the name, so the space in the name follows the last piece of the run.
+    upstream, received = echo_upstream
+    with serve_pii(upstream) as pii:
+        ask(pii, "run-glued", f"{'-' * 600}Anna Becker came today.")
+
+    assert "Becker" not in received.text()
 
 
 def test_replacing_the_values_a_session_knows_does_not_block_the_event_loop(

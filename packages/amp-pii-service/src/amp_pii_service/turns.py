@@ -16,7 +16,7 @@ from starlette.concurrency import run_in_threadpool
 #: Work that can be put aside at every ``yield``, and what it comes to.
 type Steps[T] = Generator[None, None, T]
 #: After this time a slice ends with the step it is at. The longest steps, the parts of a long
-#: text that the detector scans, take about as long again.
+#: text that the detector scans, take about 0.1 s, and up to 0.6 s if they are all punctuation.
 SLICE_SECONDS = 0.05
 
 
