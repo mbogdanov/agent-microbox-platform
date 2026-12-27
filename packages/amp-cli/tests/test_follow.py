@@ -185,7 +185,9 @@ def test_amp_follow_shows_each_entry_while_the_run_goes_on_and_exits_as_the_run_
         "       timeout: 5\n"
         "    3  2026-12-25T10:00:00.000Z tool result (toolu_1) failed without image\n"
     )
-    assert first.err.getvalue() == f"amp: run {run.id}: agent_failed\n"
+    assert first.err.getvalue() == (
+        f"amp: run {run.id}: agent_failed\namp: cost: none, the run made no model call\n"
+    )
 
 
 def test_amp_follow_json_prints_every_entry_whole(run: Run, traffic: Traffic) -> None:

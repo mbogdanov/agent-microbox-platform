@@ -19,43 +19,19 @@ So a run spends at most the ceiling, as long as the prices in :data:`PRICING` ho
 
 import json
 from collections.abc import Mapping
-from dataclasses import dataclass
 from typing import Any
+
+from amp_common.prices import PRICES, Price
+
+__all__ = ["PRICING", "CostCeilingReached", "CostMeter", "Price"]
 
 _BYTES_FACTOR = 2
 _INPUT_OVERHEAD_TOKENS = 2048
-_PER = 1_000_000
 
-
-@dataclass(frozen=True)
-class LongContext:
-    """A higher rate for prompts above ``above_input_tokens``."""
-
-    above_input_tokens: int
-    input_usd_per_mtok: float
-    output_usd_per_mtok: float
-
-
-@dataclass(frozen=True)
-class Price:
-    """USD per million input and output tokens."""
-
-    input_usd_per_mtok: float
-    output_usd_per_mtok: float
-    long_context: LongContext | None = None
-
-    def cost(self, input_tokens: int, output_tokens: int) -> float:
-        rate_in, rate_out = self.input_usd_per_mtok, self.output_usd_per_mtok
-        long = self.long_context
-        if long is not None and input_tokens > long.above_input_tokens:
-            rate_in, rate_out = long.input_usd_per_mtok, long.output_usd_per_mtok
-        return (input_tokens * rate_in + output_tokens * rate_out) / _PER
-
-
-#: Anthropic's first-party prices (claude-api skill, models table of 2026-11-03).
+#: The models that an eval may call, with their prices from AMP's table. A model joins with its
+#: name here: one without a price is not called.
 PRICING: Mapping[str, Price] = {
-    "claude-haiku-5-5": Price(0.10, 0.50, LongContext(100_000, 0.50, 2.50)),
-    "claude-sonnet-5-5": Price(2.00, 10.00),
+    model: PRICES[model] for model in ("claude-haiku-5-5", "claude-sonnet-5-5")
 }
 
 

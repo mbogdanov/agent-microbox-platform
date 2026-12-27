@@ -164,7 +164,10 @@ def run_with(agents_file: Path, body: dict[str, object], tmp_path: Path) -> Call
 
 
 def said(entries: Sequence[Entry]) -> list[tuple[int, str, str]]:
-    return [(e["sequence"], e["type"], str(e.get("text", e.get("tool_call_id")))) for e in entries]
+    return [
+        (e["sequence"], e["type"], str(e.get("text", e.get("tool_call_id", e.get("model")))))
+        for e in entries
+    ]
 
 
 def test_a_run_is_followed_live_and_whoever_joins_late_sees_it_from_the_start(
@@ -175,16 +178,16 @@ def test_a_run_is_followed_live_and_whoever_joins_late_sees_it_from_the_start(
         run_id = p.start()
         agent = Agent(p.pii, run=run_id)
         agent.call(text("Fix it."))
-        assert wait_until(lambda: len(p.log(run_id)) == 4)
+        assert wait_until(lambda: len(p.log(run_id)) == 5)
         early = p.log(run_id)
         assert p.run(run_id)["status"] == "running"
 
         agent.call(result("toolu_1", "README.md"))
-        assert wait_until(lambda: len(p.log(run_id, 5)) == 2)
-        later = p.log(run_id, 5)
+        assert wait_until(lambda: len(p.log(run_id, 6)) == 3)
+        later = p.log(run_id, 6)
         assert p.run(run_id)["status"] == "running"
         assert p.log(run_id) == [*early, *later]
-        assert p.log(run_id, 7) == []
+        assert p.log(run_id, 9) == []
 
         run = p.end(run_id)
         kept = p.client.get(f"/v1/runs/{run_id}/outputs/log")
@@ -195,8 +198,10 @@ def test_a_run_is_followed_live_and_whoever_joins_late_sees_it_from_the_start(
         (2, "user_message", "Fix it."),
         (3, "model_message", "I look."),
         (4, "tool_call", "toolu_1"),
-        (5, "tool_result", "README.md"),
-        (6, "model_message", "Done."),
+        (5, "usage", "claude-haiku-5-5"),
+        (6, "tool_result", "README.md"),
+        (7, "model_message", "Done."),
+        (8, "usage", "claude-haiku-5-5"),
     ]
     assert {(e["schema_version"], e["run_id"]) for e in whole} == {(1, run_id)}
     assert run["status"] == "succeeded"
@@ -211,7 +216,10 @@ def test_what_is_said_just_before_a_run_ends_is_in_its_log_when_it_has_ended(
         run_id = p.start()
         Agent(p.pii, run=run_id).call(text("Fix it."))
         assert p.end(run_id)["status"] == "succeeded"
-        assert said(p.log(run_id))[-1] == (3, "model_message", "Done.")
+        assert said(p.log(run_id))[-2:] == [
+            (3, "model_message", "Done."),
+            (4, "usage", "claude-haiku-5-5"),
+        ]
 
 
 def test_the_run_s_factory_state_names_the_models_that_answered(platform: Serve) -> None:
@@ -232,7 +240,7 @@ def test_a_killed_run_keeps_its_log(platform: Serve) -> None:
         run = p.ended(run_id)
         assert run["status"] == "killed"
         assert run["outputs"]["log"] is not None
-        assert len(p.log(run_id)) == 3
+        assert len(p.log(run_id)) == 4
 
 
 SETPRIV = {
@@ -262,6 +270,7 @@ def test_a_stopped_run_keeps_its_log_which_says_that_its_recording_was_cut_off(
         "system_prompt",
         "user_message",
         "tool_call",
+        "usage",
         "gap",
     ]
     assert log[-1]["source"] == "process_starts"
@@ -289,6 +298,7 @@ def test_the_log_of_a_run_stopped_during_its_checks_is_complete(
             "system_prompt",
             "user_message",
             "model_message",
+            "usage",
         ]
 
 
@@ -314,20 +324,22 @@ def test_the_log_says_so_when_entries_were_lost(platform: Serve) -> None:
         run_id = p.start()
         agent = Agent(p.pii, run=run_id)
         agent.call(text("Fix it."))
-        assert wait_until(lambda: len(p.log(run_id)) == 3)
+        assert wait_until(lambda: len(p.log(run_id)) == 4)
         # As when the PII service's Redis restarts: it knows nothing any more.
         cast(Any, waiting)._runs.clear()
         agent.messages.clear()
         agent.call(text("Go on."))
-        p.end(run_id)
+        run = p.end(run_id)
         whole = p.log(run_id)
 
-    assert said(whole)[2:4] == [
+    assert "see the gaps" in run["usage"]["incomplete"]
+    assert said(whole)[2:5] == [
         (3, "model_message", "One."),
-        (4, "gap", "the PII service lost its record of the run: entries can be missing here"),
+        (4, "usage", "claude-haiku-5-5"),
+        (5, "gap", "the PII service lost its record of the run: entries can be missing here"),
     ]
-    assert whole[3]["source"] == "model_traffic"
-    assert said(whole)[-1] == (7, "model_message", "Two.")
+    assert whole[4]["source"] == "model_traffic"
+    assert said(whole)[-2] == (8, "model_message", "Two.")
 
 
 class _LosingToolCalls(InMemoryRunLogStore):
@@ -354,9 +366,10 @@ def test_the_log_says_so_when_a_tool_call_that_the_agent_got_could_not_be_stored
         assert p.end(run_id)["status"] == "succeeded"
         whole = p.log(run_id)
 
-    assert said(whole)[-2:] == [
+    assert said(whole)[-3:] == [
         (4, "model_message", "Done."),
-        (5, "gap", "a model call of the run did not end: entries of it can be missing"),
+        (5, "usage", "claude-haiku-5-5"),
+        (6, "gap", "a model call of the run did not end: entries of it can be missing"),
     ]
 
 
@@ -411,7 +424,7 @@ def test_a_run_ends_with_a_whole_log_or_a_gap_when_answers_are_broken(
         whole = p.log(run_id)
 
     if first == 2:
-        assert said(whole)[-1] == (3, "model_message", "Done.")
+        assert said(whole)[-2] == (3, "model_message", "Done.")
     else:
         [gap, processes] = whole
         assert gap["type"] == processes["type"] == "gap"
@@ -485,7 +498,7 @@ def test_the_source_forgets_a_run_once_its_log_is_complete(platform: Serve) -> N
         run_id = p.start()
         Agent(p.pii, run=run_id).call(text("Fix it."))
         p.end(run_id)
-        assert len(p.log(run_id)) == 3
+        assert len(p.log(run_id)) == 4
         assert asyncio.run(waiting.read(run_id, None, 0)).stream is None
 
 
@@ -495,7 +508,7 @@ def test_every_entry_is_documented_with_its_fields(platform: Serve) -> None:
     rows = re.findall(
         r"^\| `(\w+)` \| ([^|]+) \|", page.read_text().split("### Entries\n")[1], re.M
     )
-    documented = {name: set(re.findall(r"`(\w+)`", cell)) for name, cell in rows[:11]}
+    documented = {name: set(re.findall(r"`(\w+)`", cell)) for name, cell in rows[:12]}
     waiting = InMemoryRunLogStore()
     script = (
         [{"type": "thinking", "thinking": "Hm."}, text("I look."), bash("toolu_1", "ls")],
@@ -517,7 +530,7 @@ def test_every_entry_is_documented_with_its_fields(platform: Serve) -> None:
         agent.send()
         agent.messages.append({"role": "user", "content": [{"type": "unknown"}]})
         assert agent.send().status_code == 400
-        assert wait_until(lambda: len(p.log(run_id)) == 11)
+        assert wait_until(lambda: len(p.log(run_id)) == 13)
         cast(Any, waiting)._runs.clear()
         p.end(run_id)
         whole = p.log(run_id)

@@ -15,6 +15,7 @@ requests. So the service records each call of a run's (:class:`CallRecorder`, en
 - What the agent got of a streamed answer is in the log, or the log has a ``gap``. An entry
   that could not be stored is stored at the end of the call. If that fails too, the call
   stays open, and the sandbox service writes the ``gap`` when the run ends.
+- What a call used is an entry of its own at its end (``usage``), also when it was cut off.
 - It has a size. A call reserves the room for what it says, and some for the answer, before
   it is made; without it, it is refused (:class:`~amp_pii_service.run_log_store.RunLogFullError`).
 
@@ -45,6 +46,7 @@ from amp_pii_service.conversation import (
     error_entry,
     message_items,
     request_items,
+    usage_entry,
 )
 from amp_pii_service.run_log_store import ENTRY_OVERHEAD, Line, RunLogFullError, RunLogStore
 from amp_pii_service.traces import MODEL_NAME, CallTrace, told
@@ -77,6 +79,10 @@ class CallRecorder:
         #: The call as the model saw it, for its trace: ``on_end`` gets it.
         self._trace = CallTrace()
         self._on_end = on_end
+        #: The model has the request, or may have it, and no error says that it did nothing.
+        self._sent = False
+        #: Whether the usage in the trace is all of the call's.
+        self._usage_complete = False
 
     async def request(self, body: dict[str, Any], pseudonymized: dict[str, Any]) -> None:
         """Record what the request says that the run's earlier calls did not."""
@@ -101,14 +107,17 @@ class CallRecorder:
         # Pseudonymizing changes texts and never adds or removes a block.
         seen = request_items(pseudonymized)
         self._trace.input = [told(seen[i]) for i, kept in zip(new, stored, strict=True) if kept]
+        self._sent = True
 
     async def message(self, body: dict[str, Any], raw: dict[str, Any]) -> None:
         """Record an answer that is one JSON message: as the agent gets it, and ``raw``."""
-        await self._answered(message_items(body), raw.get("model"))
-        self._trace.output += map(told, message_items(raw))
-        self._trace.model = raw.get("model")
+        # First: it was used, also if the answer cannot be stored.
         usage = raw.get("usage")
         self._trace.usage = cast(dict[str, object], usage) if isinstance(usage, dict) else {}
+        self._usage_complete = bool(self._trace.usage)
+        self._trace.model = raw.get("model")
+        await self._answered(message_items(body), raw.get("model"))
+        self._trace.output += map(told, message_items(raw))
 
     async def events(self, text: str) -> None:
         """Record what these server-sent events complete, as the agent gets them."""
@@ -119,8 +128,13 @@ class CallRecorder:
         """Take in a line of the answer's events as the model sent it, for the trace."""
         self._trace.output += map(told, self._raw.feed(line + "\n"))
 
-    async def error(self, status: int, body: object, raw: object = None) -> None:
-        """Record that the call got an error instead of a message."""
+    async def error(
+        self, status: int, body: object, raw: object = None, *, lost: bool = False
+    ) -> None:
+        """Record that the call got an error instead of a message. ``lost``: the model may have
+        answered all the same."""
+        if status != 200 and not lost:
+            self._sent = False
         await self._answered([error_entry(status, body)])
         self._trace.output.append(error_entry(status, body if raw is None else raw))
 
@@ -141,6 +155,7 @@ class CallRecorder:
         self._trace.output += map(told, self._raw.cut_off())
         if self._raw.model is not None:
             self._trace.model, self._trace.usage = self._raw.model, self._raw.usage
+            self._usage_complete = self._raw.ended and bool(self._raw.usage)
         try:
             self._unstored += self._streamed.cut_off()
             await self._store_streamed()
@@ -149,7 +164,19 @@ class CallRecorder:
         finally:
             if self._on_end is not None:
                 self._on_end(self._trace)
+        await self._store_usage()
         await self._store.end_call(self._run_id, unused=self._room)
+
+    async def _store_usage(self) -> None:
+        """Say what the call used, as the model reported it: once, when the call is over. It is
+        small, so it is stored also when the log is full. If that fails, the call stays open."""
+        if not self._sent:
+            return
+        usage = usage_entry(self._trace.usage, complete=self._usage_complete)
+        model = self._trace.model
+        if isinstance(model, str) and MODEL_NAME.fullmatch(model):
+            usage["model"] = model
+        await self._store.append(self._run_id, [Line(self._text(usage))])
 
     async def _store_streamed(self) -> None:
         # An agent that hangs up cancels this: not before it is known what is stored.

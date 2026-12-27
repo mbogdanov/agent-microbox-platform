@@ -178,7 +178,7 @@ def _toolchains(started: Event | None, events: list[Event]) -> Value:
     )
 
 
-def _model_upstream(first: Upstream, last: Upstream) -> Value:
+def model_upstream(first: Upstream, last: Upstream) -> Value:
     """The upstream of the run, read at its start and at its end."""
     if first.name is None or last.name is None:
         return _unknown("the platform did not name the key proxy's upstream")
@@ -220,11 +220,10 @@ class FactoryState:
         events: bytes,
         status: RunStatus,
         models: ModelsAnswered,
-        upstreams: tuple[Upstream, Upstream],
+        upstream: Value,
     ) -> None:
         """Store the record of the run that has ended with ``status``: ``events`` are its
-        box's, empty when none came back, and ``upstreams`` the model upstream at its start
-        and at its end."""
+        box's, empty when none came back, and ``upstream`` is its :func:`model_upstream`."""
         records = _events(events)
         started = next((e for e in records if e.get("type") == "run_started"), None)
         if status in _NO_BOX and not (status is RunStatus.PACKAGES_REJECTED and _booted(records)):
@@ -242,7 +241,7 @@ class FactoryState:
         answered = (
             _known(sorted(models.names)) if models.unknown is None else _unknown(models.unknown)
         )
-        self._write({**box, "models": answered, "model_upstream": _model_upstream(*upstreams)})
+        self._write({**box, "models": answered, "model_upstream": upstream})
 
     def complete_without_a_box(self) -> None:
         """Store the record of a run that was stopped before its turn: nothing of it ran."""

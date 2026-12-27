@@ -145,14 +145,20 @@ amp run --agent scripted --repository "$scratch/repo" --task "$task" --no-wait >
 logged=$(python3 -c 'import json, sys; print(json.load(open(sys.argv[1]))["run_id"])' "$scratch/accepted.json")
 amp follow "$logged" --json >"$scratch/log.jsonl"
 amp follow "$logged"
-python3 - "$scratch/log.jsonl" "$name" <<'EOF'
+curl --fail --silent --show-error "http://127.0.0.1:$port/v1/runs/$logged" >"$scratch/logged.json"
+python3 - "$scratch/log.jsonl" "$name" "$scratch/logged.json" "$model-log" <<'EOF'
 import json, sys
 text = open(sys.argv[1]).read()
 entries = [json.loads(line) for line in text.split("\n") if line]
-assert [e["type"] for e in entries] == ["user_message", "model_message", "gap"], entries
-assert [e["sequence"] for e in entries] == [1, 2, 3], entries
+assert [e["type"] for e in entries] == ["user_message", "model_message", "usage", "gap"], entries
+assert [e["sequence"] for e in entries] == [1, 2, 3, 4], entries
 assert all(sys.argv[2] in e["text"] for e in entries[:2]), entries
-assert entries[2]["source"] == "process_starts", "lite mode has no process recorder"
+assert entries[3]["source"] == "process_starts", "lite mode has no process recorder"
+usage = json.load(open(sys.argv[3]))["usage"]
+print("--- what the run used:", json.dumps(usage))
+[used] = usage["models"]
+assert used["model"] == sys.argv[4] and used["input_tokens"] > 0 and used["output_tokens"] > 0, usage
+assert (usage["free_of_charge"], usage["cost_usd"], usage["incomplete"]) == (True, 0, None), usage
 assert "dummy-secret" not in text, "the sandbox's key is in the log"
 EOF
 echo "a lite sandbox's model call passed the PII service and the key proxy; the sandbox reached no service directly"

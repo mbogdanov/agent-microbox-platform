@@ -73,7 +73,11 @@ def test_a_scripted_conversation_gives_exactly_its_messages_tool_calls_and_resul
 
     said: dict[str, Any] = {"complete": True, "model": "claude-haiku-5-5"}
     got: dict[str, Any] = {"is_error": False, "omitted": []}
-    assert logged == [
+    used = [i for i, entry in enumerate(logged) if entry["type"] == "usage"]
+    assert [(i, logged[i]["model_call"]) for i in used] == [(5, 1), (9, 2), (13, 3)], (
+        "each call ends with what it used"
+    )
+    assert [entry for i, entry in enumerate(logged) if i not in used] == [
         {
             "type": "system_prompt",
             "model_call": 1,
@@ -293,8 +297,8 @@ def test_a_request_that_could_not_be_logged_is_logged_when_the_agent_sends_it_ag
     stream: bool, serve_pii: ServePii
 ) -> None:
     script = ([bash("toolu_1", "ls")], [text("Done.")])
-    # The first call's request, its answer; then the second one's request fails.
-    store = _Failing(working=2)
+    # The first call's request, its answer, its usage; then the second one's request fails.
+    store = _Failing(working=3)
     with model(*script) as (upstream, received), serve_pii(upstream, run_log=store) as pii:
         agent = Agent(pii, stream=stream)
         agent.call(text("Go."))
@@ -593,6 +597,7 @@ def test_thinking_media_and_unusual_blocks_are_not_left_out(serve_pii: ServePii)
         ("model_thinking", "Hmm.", None),
         ("model_message", '{"data": "abc", "type": "redacted_thinking"}', None),
         ("model_message", "Ok.", None),
+        ("usage", None, None),
     ]
 
 
@@ -682,9 +687,10 @@ def test_the_collector_acknowledges_what_it_has(serve_pii: ServePii) -> None:
         agent.call(text("Second."))
         second = read(pii, stream=first["stream"], after=len(first["entries"]))
 
-    assert [e["text"] for e in first["entries"]] == ["You are a coding agent.", "First.", "One."]
-    assert second["after"] == 3
-    assert [e["text"] for e in second["entries"]] == ["Second.", "Two."]
+    said = ["You are a coding agent.", "First.", "One.", None]
+    assert [e.get("text") for e in first["entries"]] == said
+    assert second["after"] == 4
+    assert [e.get("text") for e in second["entries"]] == ["Second.", "Two.", None]
 
 
 def test_a_call_the_log_has_no_room_for_is_not_made(
@@ -742,12 +748,13 @@ def test_a_streamed_answer_the_log_has_no_room_for_ends_with_an_error(
     last = parse_sse(answer.text)[-1].data
     assert (last["type"], last["error"]["type"]) == ("error", "request_too_large")
     assert "x" * 5000 in answer.text, "the agent got what the log has no room for"
-    assert [(e["type"], e.get("text")) for e in page["entries"]][-3:] == [
+    assert [(e["type"], e.get("text")) for e in page["entries"]][-4:] == [
         ("model_message", "Short."),
         ("gap", "this is too large for the run log"),
         ("model_error", "this is too large for the run log"),
+        ("usage", None),
     ]
-    assert (page["entries"][-2]["source"], "model_call" in page["entries"][-2]) == (
+    assert (page["entries"][-3]["source"], "model_call" in page["entries"][-3]) == (
         "model_traffic",
         False,
     )
@@ -864,4 +871,5 @@ def test_only_an_answer_names_a_model_the_one_the_answer_gives(
         "user_message": None,
         "altered_history": None,
         "model_message": "claude-haiku-5-5",
+        "usage": "claude-haiku-5-5",
     }

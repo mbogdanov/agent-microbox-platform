@@ -144,6 +144,7 @@ The example runs against the [scenario workspace](../GLOSSARY.md), at its pinned
 | `exit_code` | The status as agent-microbox's exit code, `null` while the run is `running`. |
 | `error` | Why the run did not succeed, a sentence for people; `null` when there is nothing to say. |
 | `checks` | What the repository's own [checks](#checks) came to, in the order of the repository config. An empty array until they have ended, which is shortly before the run's `status` changes, and when none ran. |
+| `usage` | The tokens the run used, per model, and [what they cost](#usage); `null` while the run is `running`. Of every run that has ended, also one that failed, was stopped or was killed: what it had used until then. |
 | `outputs` | For each of `patch`, `events`, `summary`, `log`, `checks`, `factory_state` and `metadata`, `null` when the run has not kept it (yet), otherwise where AMP stores it. That place is AMP's own: a caller only asks whether it is `null` and fetches the [output](#outputs) by its name. `patch` and `log` are `null` again once they are [removed](#removed-outputs). |
 | `outputs_removed_at` | When the run's large outputs were [removed](#removed-outputs), in UTC; `null` while it has them all. |
 
@@ -203,6 +204,23 @@ What a check printed is in the [output](#outputs) `checks`.
 | `error` | The platform could not run it, or did not get its result. |
 
 Only `passed` speaks for the patch; a caller treats a value it does not know like `failed`.
+
+### Usage
+
+What the run used comes from the model's answers, which the PII service reads on their way to the agent; nothing the agent says changes it. Each [model call](#the-run-log) is priced by itself, at Anthropic's list prices.
+
+| In `usage` | Meaning |
+|---|---|
+| `models` | One entry for each model that answered, sorted by name: `model`, `input_tokens`, `output_tokens`, `cache_write_tokens`, `cache_write_1h_tokens`, `cache_read_tokens` and `cost_usd`. Empty when the run made no model call. |
+| `cost_usd` | What the run cost, in US dollars: the sum over `models`. `null` when that is not known, never 0 in its place. |
+| `free_of_charge` | `true` when the run's model upstream charges nothing (`mock` or `ollama`): then every `cost_usd` is 0. `false` with real Claude (`anthropic`). `null` when it is not known, for the reasons for which [`model_upstream`](#a-switch-during-a-run) is not: then the cost of every model is `null` too. |
+| `prices_of` | The day of the prices, for example `2026-12-27`. |
+| `incomplete` | `null` when every call is counted. Otherwise why something can be missing, a sentence for people: then the run used at least these tokens, and `cost_usd`, if it is not `null`, is the least it cost. |
+
+- **`model`** is the name the answers carried, and `null` for answers that named none. The mock model answers with the name it was asked for, so only `free_of_charge` tells it apart.
+- **The four kinds of prompt tokens do not overlap:** `input_tokens` are those that were neither read from the prompt cache (`cache_read_tokens`) nor written to it (`cache_write_tokens`). `cache_write_1h_tokens` are the part of `cache_write_tokens` that was written for one hour, which costs more than for five minutes; a write whose time the answer does not say counts among them.
+- **A model without a known price** has its tokens and `null` as `cost_usd`, and then the run's `cost_usd` is `null` too. The prices are in one table, [`amp_common/prices.py`](../packages/amp-common/src/amp_common/prices.py), with their date and source.
+- **Not counted** is what the answers do not say or the table does not have, such as fees for server-side tools; [the list](limits.md#limits-of-a-runs-cost) is in the limits. It is an estimate, not Anthropic's bill.
 
 ### Outputs
 
@@ -294,13 +312,14 @@ Every entry has `schema_version` (1), `run_id`, `sequence` (1, 2, 3 and so on, w
 | `tool_result` | `tool_call_id`, `text`, `is_error`, `omitted` | What the agent told the model the tool call gave. |
 | `altered_history` | `text` | Something the agent told the model it had said, and of which the platform has no record: a block of the Messages API, as JSON. |
 | `model_error` | `status`, `text` | A model call that got an error instead of an answer: the HTTP status and the message. The status is 200 when an answer broke off. |
+| `usage` | `model`, `input_tokens`, `output_tokens`, `cache_write_tokens`, `cache_write_1h_tokens`, `cache_read_tokens`, `complete` | What a model call used, at its end, [as the model reported it](#usage). There is none for a call that was refused or got an error instead of an answer. |
 | `process_start` | `process`, `parent`, `replaced`, `exe`, `argv`, `argv_truncated`, `started_at`, `tool_call_id`, `uncertain`, `uncertain_because` | A [program that started in the box](#programs-and-their-tool-calls). |
 | `process_exit` | `process`, `exit_code`, `signal`, `ended_at` | The end of its process: `exit_code`, or the `signal` that ended it. Both are `null` when the kernel did not say how, in practice after a kill. |
 | `gap` | `source`, `text` | Entries are missing here, or can be, and why; at the end of the log, also from an earlier model call that did not end. `source` says of what: `model_traffic` or `process_starts`. |
 
 - **`model`** is the name of the model that answered, as its answer gives it; it is left out when the answer named none.
 - **Text is whole.** Nothing is cut. A block of a kind that has no text is in `text` as its JSON; an image or another document that is not text is not in the log, and `omitted` names its kind.
-- **`complete`** is `false` when the agent got only a part, because the answer broke off or the agent hung up. The `input` of a tool call is then a string: the JSON as far as it came. An event of a streamed answer that cannot be read is a `model_message` of its own, as it came, and a block it falls into is not complete either.
+- **`complete`** is `false` when the agent got only a part, because the answer broke off or the agent hung up. The `input` of a tool call is then a string: the JSON as far as it came. An event of a streamed answer that cannot be read is a `model_message` of its own, as it came, and a block it falls into is not complete either. Of a `usage`, it is `false` when the answer did not come to its end or did not report its tokens: the call can have used more.
 - **Each thing once.** An agent sends the whole conversation with every model call. The log has only what is new in it, and a request that is sent again unchanged adds nothing.
 - **No credentials.** The headers of a model call are not in the log, and anything in an entry that is shaped like an Anthropic key is `[REDACTED]`. Another secret that the agent reads and tells the model is in it, as in the model's view.
 - **Personal data is in it as the agent saw it.** The log stays on your machine. What goes to Langfuse is the form the model saw, with pseudonyms.

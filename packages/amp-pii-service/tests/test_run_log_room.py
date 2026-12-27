@@ -78,14 +78,15 @@ def test_a_full_redis_still_gives_its_entries_away(serve_pii: ServePii, redis_ur
         fill(redis)
 
         first = read(pii)
-        assert [e["text"] for e in first["entries"]] == [
+        assert [e.get("text", e["type"]) for e in first["entries"]] == [
             "You are a coding agent.",
             "First.",
             "One.",
+            "usage",
         ]
-        rest = read(pii, stream=first["stream"], after=3)
+        rest = read(pii, stream=first["stream"], after=4)
 
-    assert (rest["after"], rest["entries"], rest["open_calls"]) == (3, [], 0)
+    assert (rest["after"], rest["entries"], rest["open_calls"]) == (4, [], 0)
 
 
 def test_parallel_calls_of_two_runs_leave_the_model_path_to_the_others(

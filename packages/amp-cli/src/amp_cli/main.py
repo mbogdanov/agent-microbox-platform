@@ -45,6 +45,9 @@ comes until the run ends, and then exits as ``amp run`` does. Below a tool call 
 programs it started (:mod:`amp_cli.programs`). ``--json`` prints the entries as they are, one
 JSON object per line. Interrupting it does not end the run.
 
+When the run has ended, both say on stderr how many tokens each model used and what the run cost
+(:mod:`amp_cli.run_usage`).
+
 ``amp state`` prints what a run ran with, its factory state (:mod:`amp_cli.factory_state`), as
 JSON: ``diff`` of two runs' shows what differed.
 
@@ -111,6 +114,7 @@ from amp_cli.patch_branch import PatchBranchError, patch_branch
 from amp_cli.patch_branch import add_arguments as add_branch_arguments
 from amp_cli.programs import RunView
 from amp_cli.run_interface import RUN_INTERFACE
+from amp_cli.run_usage import show_usage
 from amp_cli.sandbox_scenarios import (
     SANDBOX_SCENARIOS,
     SCRIPTED_AGENT,
@@ -530,6 +534,7 @@ def _run(http: httpx2.Client, args: argparse.Namespace, out: TextIO, err: TextIO
     run_id = str(accepted["run_id"])
     run = _ended(http, run_id, cast(float, args.timeout))
     show_checks(http, run, _accepted, err)
+    show_usage(run, err)
     print(json.dumps(run), file=out)
     return _exit_code(run)
 
@@ -593,6 +598,7 @@ def _follow(http: httpx2.Client, args: argparse.Namespace, out: TextIO, err: Tex
     run = cast(dict[str, object], _json(http.get(f"{RUN_INTERFACE}/runs/{run_id}")))
     print(f"amp: run {run_id}: {run['status']}", file=err)
     show_checks(http, run, _accepted, err)
+    show_usage(run, err)
     return _exit_code(run)
 
 

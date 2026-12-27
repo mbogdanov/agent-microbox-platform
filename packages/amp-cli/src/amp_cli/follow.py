@@ -8,7 +8,7 @@ that it cannot pass for an entry of its own.
 
 import json
 import time
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterator, Mapping
 from typing import Any, TextIO, cast
 
 import httpx2
@@ -68,6 +68,8 @@ def show(entry: Entry, out: TextIO) -> None:
     text = entry.get("text")
     if kind == "tool_call":
         text = _tool_input(entry.get("input"))
+    elif kind == "usage":
+        text = f"{entry.get('model') or 'model not named'}: {tokens(entry)}"
     lines = harmless(str(text or "")).split("\n") if text else []
     for line in lines[:MAX_LINES]:
         cut = "..." if len(line) > MAX_LINE_LENGTH else ""
@@ -75,6 +77,14 @@ def show(entry: Entry, out: TextIO) -> None:
     if len(lines) > MAX_LINES:
         print(f"       ({len(lines) - MAX_LINES} more lines: --json)", file=out)
     out.flush()
+
+
+def tokens(counts: Mapping[str, Any]) -> str:
+    """The tokens of a call or of a run's model, by what they cost."""
+    kinds = ("input", "output", "cache_write", "cache_read")
+    return ", ".join(
+        f"{counts.get(f'{kind}_tokens') or 0:,} {kind.replace('_', ' ')}" for kind in kinds
+    )
 
 
 def _tool_input(value: object) -> str:

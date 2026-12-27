@@ -28,6 +28,7 @@ from amp_sandbox_service.factory_state import ModelsAnswered
 from amp_sandbox_service.processes import ProcessTree
 from amp_sandbox_service.retention import LOG_FILE, RUNS
 from amp_sandbox_service.storage import ObjectStore
+from amp_sandbox_service.usage import GAPS, NOT_STORED, Usage
 
 _LOG = logging.getLogger(__name__)
 
@@ -139,6 +140,7 @@ class RunLog:
         #: The models that answered, and why they may not be all.
         self._models: set[str] = set()
         self._models_unknown: str | None = None
+        self._usage = Usage()
         store.put(self.key, b"")
 
     def add(self, entries: Sequence[Entry]) -> None:
@@ -159,13 +161,13 @@ class RunLog:
             ]
             self._store.append(self.key, b"".join(lines))
             for entry in entries:
-                self._note_model(entry)
+                self._note(entry)
             end = self._ends[-1] if self._ends else 0
             for line in lines:
                 end += len(line)
                 self._ends.append(end)
 
-    def _note_model(self, entry: Entry) -> None:
+    def _note(self, entry: Entry) -> None:
         kind = entry.get("type")
         if kind in _ANSWERS:
             model = entry.get("model")
@@ -173,15 +175,24 @@ class RunLog:
                 self._models.add(model)
             else:
                 self._models_unknown = "an answer of the run did not name its model"
+        elif kind == "usage":
+            self._usage.add(entry)
         elif kind == "gap" and entry.get("source") == MODEL_TRAFFIC:
-            self._models_unknown = (
-                "the run's model traffic was not recorded completely: see the gaps in its log"
-            )
+            self._models_unknown = GAPS
+            self._usage.lacks(GAPS)
 
     def models_answered(self) -> ModelsAnswered:
         """The models that the answers in the log came from."""
         with self._lock:
             return ModelsAnswered(tuple(self._models), self._models_unknown)
+
+    def usage(self, upstream: str | None, *, lost: bool) -> dict[str, object]:
+        """What the run used by the entries in the log, and its cost at this model upstream.
+        ``lost``: the log could not be stored whole."""
+        with self._lock:
+            if lost:
+                self._usage.lacks(NOT_STORED)
+            return self._usage.report(upstream)
 
     def gap(self, source: str, text: str) -> None:
         """Say that entries of ``source`` are missing here, or can be."""

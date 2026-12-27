@@ -1064,12 +1064,12 @@ json.dump(answers, open("answers.json", "w"))
 
 
 def conversation(entries: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """The entries from the model traffic, without what the platform says about each."""
+    """What the agent and the model said, without what the platform says about each entry."""
     platforms = ("ts", "run_id", "schema_version", "sequence")
     return [
         {k: v for k, v in entry.items() if k not in platforms}
         for entry in entries
-        if not entry["type"].startswith("process_")
+        if not entry["type"].startswith("process_") and entry["type"] != "usage"
     ]
 
 
@@ -1241,7 +1241,17 @@ class TestRunLog:
             assert late.ended() == entries
             assert status() == "succeeded"
             kept = httpx2.get(f"{url}/v1/runs/{run_id}/outputs/log", timeout=60).text
+            usage = httpx2.get(f"{url}/v1/runs/{run_id}").json()["usage"]
 
+        calls = [entry for entry in entries if entry["type"] == "usage"]
+        assert [(call["model_call"], call["complete"]) for call in calls] == [(1, True), (2, True)]
+        [used] = usage["models"]
+        assert used["model"] == "claude-haiku-5-5"
+        for kind in ("input_tokens", "output_tokens"):
+            assert used[kind] == sum(call[kind] for call in calls) > 0
+        # The mock model answered, whatever name it gave.
+        assert (usage["free_of_charge"], usage["cost_usd"]) == (True, 0)
+        assert usage["incomplete"] is None
         assert [json.loads(line) for line in kept.split("\n") if line] == entries
         assert [entry["sequence"] for entry in entries] == list(range(1, len(entries) + 1))
         first, second = {"model_call": 1}, {"model_call": 2}

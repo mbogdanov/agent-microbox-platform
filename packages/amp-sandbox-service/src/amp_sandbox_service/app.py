@@ -79,7 +79,13 @@ from starlette.routing import Mount, Route, Router
 
 from amp_sandbox_service.agents import load_agent_definitions
 from amp_sandbox_service.factory_state import OUTPUT as FACTORY_STATE
-from amp_sandbox_service.factory_state import FactoryState, ModelsAnswered, factory_state_key
+from amp_sandbox_service.factory_state import (
+    FactoryState,
+    ModelsAnswered,
+    Value,
+    factory_state_key,
+    model_upstream,
+)
 from amp_sandbox_service.interface import (
     EXCEPTION_HANDLERS,
     HOSTS,
@@ -101,6 +107,7 @@ from amp_sandbox_service.retention import (
 from amp_sandbox_service.run_log import ModelTraffic, RunLog, collecting, start_of
 from amp_sandbox_service.storage import ObjectStore
 from amp_sandbox_service.upstream import Upstream, read_upstream
+from amp_sandbox_service.usage import NOT_STORED, Usage
 
 _LOG = logging.getLogger(__name__)
 
@@ -301,6 +308,8 @@ class _Run:
     upstream: Upstream | None = None
     #: Its log could not be stored whole.
     log_lost: bool = False
+    #: What it used and what that cost, once it has ended.
+    usage: dict[str, object] | None = None
     #: Of its agent's model requests, if any passed the PII service.
     pii: PiiCounts | None = None
     #: The kill switch ended it; otherwise ``request.stopped`` says that a caller did.
@@ -338,6 +347,7 @@ class _Run:
             "exit_code": self.exit_code,
             "error": self.error,
             "checks": list(self.checks),
+            "usage": self.usage,
             "outputs": {
                 name: None if self.is_removed(name) else key for name, key in self.outputs.items()
             },
@@ -706,28 +716,34 @@ class _Runs:
             run.checks = facts
             run.outputs = {**run.outputs, "checks": key}
 
-    def _record(self, run: _Run, status: RunStatus) -> None:
+    def _record(self, run: _Run, status: RunStatus, upstream: Value | None) -> None:
         """Store what the run ran with, before its final status shows."""
         if run.factory_state is None:
             return
         models = (
-            ModelsAnswered(unknown="the run's model traffic was not collected whole")
+            ModelsAnswered(unknown=NOT_STORED)
             if run.log is None or run.log_lost
             else run.log.models_answered()
         )
         try:
-            if run.upstream is None:
+            if upstream is None:
                 run.factory_state.complete_without_a_box()
                 return
-            upstreams = (run.upstream, read_upstream(self._upstream_dir))
-            run.factory_state.complete(run.events, status, models, upstreams)
+            run.factory_state.complete(run.events, status, models, upstream)
         except Exception as error:
             # What was stored when the run was accepted stays, with unknown values.
             _LOG.warning("run %s: cannot store its factory state: %r", run.request.run_id, error)
 
     def _finish(self, run: _Run, status: RunStatus, error: str | None) -> None:
         """Store how ``run`` ended, and only then show it."""
-        self._record(run, status)
+        # The model upstream over the whole run; None: no worker took it.
+        upstream = (
+            None
+            if run.upstream is None
+            else model_upstream(run.upstream, read_upstream(self._upstream_dir))
+        )
+        self._record(run, status, upstream)
+        usage = _usage(run, upstream)
         while True:
             ended = _ended(run, status, error)
             if run.outputs["metadata"] is not None or ended[0] in (STOPPED, KILLED):
@@ -740,7 +756,19 @@ class _Runs:
                 # A stop or a kill that came meanwhile was accepted, so it counts.
                 if _ended(run, status, error) == ended:
                     run.status, run.exit_code, run.error = ended
+                    run.usage = usage
                     return
+
+
+def _usage(run: _Run, upstream: Value | None) -> dict[str, object]:
+    """What ``run``, which has ended, used. One that no worker took used nothing."""
+    name = None if upstream is None else cast(str | None, upstream["value"])
+    if run.log is not None:
+        return run.log.usage(name, lost=run.log_lost)
+    nothing = Usage()
+    if run.log_lost:
+        nothing.lacks(NOT_STORED)
+    return nothing.report(name)
 
 
 def _ended(run: _Run, status: RunStatus, error: str | None) -> tuple[str, int, str | None]:

@@ -35,7 +35,7 @@ The judge's calls go through the PII service and the key proxy like the agent's,
 
 ### The cost ceiling
 
-`packages/amp-eval/src/amp_eval/cost.py`. Before every call, the eval adds the call's worst case (input: twice the request's UTF-8 bytes plus 2048 tokens; output: `max_tokens`, 4096) at the model's price to what the run has spent, from the usage of every call before it. If that would pass the ceiling (`--ceiling-usd`, default 1), the call is not made: the run stops, writes its report and exits with code 3. Prices are Anthropic's first-party prices (Haiku 5.5 $0.10/$0.50 per million tokens up to 100K input tokens, $0.50/$2.50 above; Sonnet 5.5 $2/$10). Transient errors (429, 5xx, 529) are retried twice, each attempt reserved again.
+`packages/amp-eval/src/amp_eval/cost.py`. Before every call, the eval adds the call's worst case (input: twice the request's UTF-8 bytes plus 2048 tokens; output: `max_tokens`, 4096) at the model's price to what the run has spent, from the usage of every call before it. If that would pass the ceiling (`--ceiling-usd`, default 1), the call is not made: the run stops, writes its report and exits with code 3. Prices are Anthropic's first-party prices from AMP's one table, `packages/amp-common/src/amp_common/prices.py` (Haiku 5.5 $0.10/$0.50 per million tokens up to 100K input tokens, $0.50/$2.50 above; Sonnet 5.5 $2/$10). Transient errors (429, 5xx, 529) are retried twice, each attempt reserved again.
 
 ### Metrics, baseline, exit codes
 

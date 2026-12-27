@@ -19,7 +19,7 @@ kind in ``omitted``.
 
 import hashlib
 import json
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field, replace
 from typing import Any, cast
 
@@ -173,6 +173,27 @@ def error_entry(status: int, body: Any) -> Entry:
     return {"type": "model_error", "status": status, "text": text}
 
 
+def usage_entry(usage: Mapping[str, Any], *, complete: bool) -> Entry:
+    """The entry for what a call used, from the ``usage`` of its answer. A cache write that the
+    answer does not call a five-minute one counts as a one-hour write, the dearer of the two."""
+    written = _count(usage.get("cache_creation_input_tokens"))
+    by_time = usage.get("cache_creation")
+    by_time = cast(dict[str, Any], by_time) if isinstance(by_time, dict) else {}
+    return {
+        "type": "usage",
+        "input_tokens": _count(usage.get("input_tokens")),
+        "output_tokens": _count(usage.get("output_tokens")),
+        "cache_write_tokens": written,
+        "cache_write_1h_tokens": max(0, written - _count(by_time.get("ephemeral_5m_input_tokens"))),
+        "cache_read_tokens": _count(usage.get("cache_read_input_tokens")),
+        "complete": complete,
+    }
+
+
+def _count(value: object) -> int:
+    return value if type(value) is int and value > 0 else 0
+
+
 def message_items(body: dict[str, Any]) -> list[Item]:
     """The items of an answer that is one JSON message."""
     content = body.get("content")
@@ -223,6 +244,8 @@ class StreamedAnswer:
         self._data: list[str] = []
         self.model: object = None
         self.usage: dict[str, Any] = {}
+        #: The model has said that this is all, so ``usage`` is final too.
+        self.ended = False
 
     def feed(self, text: str) -> list[Item | Entry]:
         found: list[Item | Entry] = []
@@ -256,6 +279,8 @@ class StreamedAnswer:
             self._use(message.get("usage"))
         elif kind == "message_delta":
             self._use(event.get("usage"))
+        elif kind == "message_stop":
+            self.ended = True
         elif kind == "content_block_start" and isinstance(event.get("content_block"), dict):
             self._blocks[index] = _Block(event["content_block"])
         elif kind == "content_block_delta" and index in self._blocks:
@@ -273,8 +298,10 @@ class StreamedAnswer:
         return []
 
     def _use(self, usage: object) -> None:
+        # The counts are cumulative. One that an event leaves out, or null, is not taken back.
         if isinstance(usage, dict):
-            self.usage.update(cast(dict[str, Any], usage))
+            reported = cast(dict[str, Any], usage).items()
+            self.usage.update({name: value for name, value in reported if value is not None})
 
     def cut_off(self) -> list[Item | Entry]:
         """What the agent got of an event and of content blocks that never ended."""

@@ -398,9 +398,9 @@ def create_app(
     ) -> Response:
         log_fields: dict[str, object] = request.state.log_fields
 
-        async def refuse(status: int, kind: str, message: str) -> Response:
+        async def refuse(status: int, kind: str, message: str, *, lost: bool = False) -> Response:
             if recorder is not None:
-                await recorder.error(status, {"error": {"message": message}})
+                await recorder.error(status, {"error": {"message": message}}, lost=lost)
             return _error(status, kind, message)
 
         try:
@@ -432,7 +432,12 @@ def create_app(
             answer = await http.send(upstream_request, stream=True)
         except httpx.HTTPError as problem:
             log_fields["upstream_error"] = type(problem).__name__
-            return await refuse(502, "api_error", "the PII service cannot reach its upstream")
+            return await refuse(
+                502,
+                "api_error",
+                "the PII service cannot reach its upstream",
+                lost=not isinstance(problem, httpx.ConnectError | httpx.ConnectTimeout),
+            )
         log_fields["upstream_status"] = answer.status_code
         passed = {
             name: value
@@ -450,7 +455,12 @@ def create_app(
             await answer.aread()
         except httpx.HTTPError as problem:
             log_fields["upstream_error"] = type(problem).__name__
-            return await refuse(502, "api_error", "the PII service cannot reach its upstream")
+            return await refuse(
+                502,
+                "api_error",
+                "the PII service cannot reach its upstream",
+                lost=answer.status_code == 200,
+            )
         finally:
             await answer.aclose()
         try:
