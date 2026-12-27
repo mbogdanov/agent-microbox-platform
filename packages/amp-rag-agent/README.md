@@ -94,7 +94,7 @@ So on this corpus the embedding adds little over BM25; it misses meaning across 
 
 `LangfuseTracer` uses the Langfuse Python SDK on a tracer provider of its own (never the global one) and exports only the SDK's own spans (`should_export_span=is_langfuse_span`). Langfuse's default filter would also export spans with `gen_ai.*` attributes from other libraries, which is how clear text could reach it. It is configured by `LANGFUSE_PUBLIC_KEY`, `LANGFUSE_SECRET_KEY` and `LANGFUSE_BASE_URL`; without them the agent traces nothing.
 
-Cost uses the list price per million tokens (`agent.PRICES`): Claude Haiku 5.5 at $0.10 input and $0.50 output. On the mock model, which reports the requested model, the cost is what Claude would have cost.
+Cost uses the list price per million tokens from AMP's one table ([`amp_common/prices.py`](../amp-common/src/amp_common/prices.py)): Claude Haiku 5.5 at $0.10 input and $0.50 output. On the mock model, which reports the requested model, the cost is what Claude would have cost.
 
 ## Dependencies
 

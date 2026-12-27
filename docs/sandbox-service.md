@@ -120,7 +120,7 @@ amp: tokens of claude-opus-5-6: 1,500 input, 2,100 output, 3,000 cache write, 10
 amp: cost: $0.0860 at the list prices of 2026-12-27
 ```
 
-The last line says `free of charge` on the mock model and on Ollama, `unknown` and why when a model has no known price, and `at least` when something can be missing. What is not counted is in the [limits](limits.md#limits-of-a-runs-cost).
+The last line says `free of charge` on the mock model and on Ollama, `unknown` and why when a model has no known price, and `at least`, or that the tokens can be more, when something can be missing. What is not counted is in the [limits](limits.md#limits-of-a-runs-cost).
 
 `amp follow RUN_ID` shows what a run does while it does it: its [run log](run-interface.md#the-run-log), everything from the start, whenever you join, and then each new entry within about two seconds, until the run ends. Then it exits as `amp run` does for the run's result. Below each tool call stand the programs it started, as a tree with exit codes and times; more than three of the same program below one parent are one line. Programs of the run itself, and those whose tool call is not certain, stand under headings of their own. A program that is still running after two seconds is shown so, and its end later. At most 20 lines of each text and 60 lines of programs are shown at a time; `--json` prints every entry whole, one JSON object per line. What the agent, the model and the files say cannot act on the terminal: control characters are shown as escapes. Interrupting it (exit 130) does not end the run.
 

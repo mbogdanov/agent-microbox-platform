@@ -189,7 +189,7 @@ What a run reports as its [`usage`](run-interface.md#usage) is computed by AMP f
   - fees for tools that run at Anthropic, such as web search at $10 per 1,000 searches;
   - the higher prices of fast mode and of inference in the US only;
   - tokens that an answer reports only per step (`usage.iterations`), as with a fallback to another model or compaction at Anthropic;
-  - a call that the key proxy or Anthropic answered with an error, even if the model had begun to work on it, for example when the connection to Anthropic broke before the answer began.
+  - a call that the key proxy or Anthropic answered with an error status, even if the model had begun to work on it, for example when the connection to Anthropic broke before the answer began.
 
   None of these makes a run's usage `incomplete`: AMP does not look for them. An agent can bring the first three about itself.
 - **A call that broke off counts as far as its answer says.** Its output tokens come at the end of an answer, so they are missing when the agent hangs up. `incomplete` says so, and the cost is then the least it can be.
