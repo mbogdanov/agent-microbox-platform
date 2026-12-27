@@ -291,20 +291,18 @@ def test_an_agent_definition_can_fix_the_model(tmp_path: Path) -> None:
     assert load_agent_definitions(path)["claude-code"].model == "claude-haiku-5-5"
 
 
-REPOSITORY = Path(__file__).parents[3]
-DEPLOYED_AGENTS = REPOSITORY / "deploy/charts/amp-sandbox-service/agents.toml"
-
-
-def test_the_deployed_claude_code_has_one_fixed_model() -> None:
-    agents = load_agent_definitions(DEPLOYED_AGENTS)
+def test_the_deployed_claude_code_has_one_fixed_model(deployed_agents: Path) -> None:
+    agents = load_agent_definitions(deployed_agents)
 
     # The spec's default model where Claude is the upstream (docs/spec/amp.md).
     assert agents["claude-code"].model == "claude-haiku-5-5"
     assert agents["scripted"].model is None
 
 
-def test_judging_and_implementing_differ_from_claude_code_in_name_and_model_only() -> None:
-    agents = load_agent_definitions(DEPLOYED_AGENTS)
+def test_judging_and_implementing_differ_from_claude_code_in_name_and_model_only(
+    deployed_agents: Path,
+) -> None:
+    agents = load_agent_definitions(deployed_agents)
 
     claude_code = agents["claude-code"]
     for name, model in (
@@ -314,11 +312,11 @@ def test_judging_and_implementing_differ_from_claude_code_in_name_and_model_only
         assert agents[name] == dataclasses.replace(claude_code, name=name, model=model)
 
 
-def test_the_docs_name_every_deployed_definition_with_its_model() -> None:
-    document = (REPOSITORY / "docs/sandbox-service.md").read_text(encoding="utf-8")
+def test_the_docs_name_every_deployed_definition_with_its_model(deployed_agents: Path) -> None:
+    document = (Path(__file__).parents[3] / "docs/sandbox-service.md").read_text("utf-8")
     rows = re.findall(r"^\| `([a-z-]+)` \| (?:`([^`]+)`|none) \|", document, re.MULTILINE)
 
-    deployed = load_agent_definitions(DEPLOYED_AGENTS)
+    deployed = load_agent_definitions(deployed_agents)
 
     assert {name: model or None for name, model in rows} == {
         name: definition.model for name, definition in deployed.items()

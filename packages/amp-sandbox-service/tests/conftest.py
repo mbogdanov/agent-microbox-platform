@@ -54,6 +54,12 @@ def agents_file(tmp_path: Path) -> Path:
 
 
 @pytest.fixture
+def deployed_agents() -> Path:
+    """The agent definitions that AMP deploys."""
+    return Path(__file__).parents[3] / "deploy/charts/amp-sandbox-service/agents.toml"
+
+
+@pytest.fixture
 def backend() -> FakeBackend:
     return FakeBackend(model_credential="dummy-planted-credential-0000", wall_clock_limit_s=30)
 

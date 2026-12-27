@@ -45,8 +45,9 @@ fails; nothing is skipped.
 - ``TestRunLog``: a run followed live with ``amp follow`` through the deployed service: the
   scripted conversation, streamed and not, and nothing that only the box printed; the
   programs a tool call started, as a real box's process recorder reports them, while the
-  agent can neither report one nor register as the recorder; and an agent that works
-  without output is not stopped as idle, while a stuck one is.
+  agent can neither report one nor register as the recorder; an agent that works
+  without output is not stopped as idle, while a stuck one is; and Claude Code asks for the
+  model of the agent definition that ``amp run --agent`` named.
 """
 
 import contextlib

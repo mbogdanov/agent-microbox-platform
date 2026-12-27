@@ -229,10 +229,14 @@ def test_the_run_s_factory_state_names_the_models_that_answered(platform: Serve)
     [("claude-judging", "claude-opus-5-5"), ("claude-implementing", "claude-sonnet-5-5")],
 )
 def test_a_run_of_a_deployed_definition_shows_the_model_asked_for_and_the_one_that_answered(
-    platform: Serve, agents_file: Path, body: dict[str, object], agent: str, asked_for: str
+    platform: Serve,
+    agents_file: Path,
+    deployed_agents: Path,
+    body: dict[str, object],
+    agent: str,
+    asked_for: str,
 ) -> None:
-    deployed = Path(__file__).parents[3] / "deploy/charts/amp-sandbox-service/agents.toml"
-    agents_file.write_text(deployed.read_text(encoding="utf-8"))
+    agents_file.write_text(deployed_agents.read_text(encoding="utf-8"))
     body["agent"] = agent
     with platform([text("Done.")]) as running:
         run_id = running.start()

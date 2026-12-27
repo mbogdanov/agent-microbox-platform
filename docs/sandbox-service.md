@@ -64,12 +64,12 @@ AMP deploys these definitions ([`agents.toml`](../deploy/charts/amp-sandbox-serv
 
 | Definition | Model | For |
 |---|---|---|
-| `claude-code` | `claude-haiku-5-5` | Claude Code with the cheapest model: scenario (d) and trying things out. |
+| `claude-code` | `claude-haiku-5-5` | Claude Code with the cheapest model: scenario (d) with a real agent, and trying things out. |
 | `claude-judging` | `claude-opus-5-5` | Claude Code for work that needs judgement, such as deciding what to do next or reviewing a change. |
 | `claude-implementing` | `claude-sonnet-5-5` | Claude Code for writing code and tests. |
-| `scripted` | none | A shell script as the task, without a model of its own: the other scenarios, and a task that needs no agent. |
+| `scripted` | none | A shell script as the task, without a model of its own: scenarios (a), (b) and, by default, (d), and a task that needs no agent. |
 
-The three Claude Code definitions differ only in the model. The mock model answers to every model name, so all of them work without real Claude; with it, Opus and Sonnet cost many times what Haiku does ([real Claude](real-claude.md)). They need full mode: the container of lite mode has no Claude Code yet ([#65](https://github.com/pmkDev/agent-microbox-platform/issues/65)), and gets no model from its definition. What a run's definition asked for and which model answered are both in its [factory state](run-interface.md#factory-state); the run log names the model of each answer.
+The three Claude Code definitions differ only in the model. A later version of AMP can give a definition a newer model. The mock model answers to every model name; [Ollama does not](limits.md#ollama-limits). With [real Claude](real-claude.md), Opus and Sonnet cost many times what Haiku does. They need full mode: the container of lite mode has no Claude Code yet ([#65](https://github.com/pmkDev/agent-microbox-platform/issues/65)), and gets no model from its definition. What a run's definition asked for and which model answered are both in its [factory state](run-interface.md#factory-state); the run log names the model of each answer.
 
 It serves the [run interface](run-interface.md): its operations, statuses and errors are described there. The interface has a version (`/v1`), and it is the boundary to every caller ([ADR-0015](adr/0015-versioned-run-interface.md)).
 
