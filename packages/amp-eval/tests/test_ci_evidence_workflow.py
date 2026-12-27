@@ -99,6 +99,47 @@ def test_each_run_gets_claude_the_mock_or_nothing(run: str) -> None:
     assert got == ([] if expected is None else [expected])
 
 
+def _group(context: dict[str, str]) -> str:
+    """The concurrency group of a run, which keeps it from the group's other runs from its
+    start to its end, also while it waits for an approval."""
+    group = _workflow()["concurrency"]["group"]
+
+    def value(found: re.Match[str]) -> str:
+        chosen = re.fullmatch(r"(.+) && '(\w+)' \|\| '(\w+)'", found[1])
+        if chosen is None:
+            return context[found[1]]
+        return chosen[2] if evaluate(chosen[1], context) else chosen[3]
+
+    return re.sub(r"\$\{\{ (.+?) \}\}", value, group)
+
+
+def test_a_claude_run_that_waits_for_its_approval_holds_up_no_mock_run() -> None:
+    groups = {
+        upstream: {_group(context) for context, got in RUNS.values() if got == upstream}
+        for upstream in ("claude", "mock")
+    }
+
+    assert not groups["claude"] & groups["mock"]
+
+
+def test_two_runs_with_the_real_model_never_run_at_the_same_time() -> None:
+    assert len({_group(context) for context, got in RUNS.values() if got == "claude"}) == 1
+    assert _workflow()["concurrency"]["cancel-in-progress"] is False
+    # A group of a job's own would not hold the run's other jobs.
+    assert not [name for name, job in _jobs().items() if "concurrency" in job]
+
+
+def test_mock_runs_of_one_ref_run_one_at_a_time_and_wait_for_no_other_ref() -> None:
+    on_main = {_group(RUNS[run][0]) for run in ("push to main", "dispatch on main, mock")}
+    elsewhere = {
+        _group(RUNS[run][0])
+        for run in ("push to a branch", "pull request from this repository", "push to main")
+    }
+
+    assert len(on_main) == 1
+    assert len(elsewhere) == 3
+
+
 def test_a_fork_cannot_trigger_a_run_with_the_base_repository_s_privileges() -> None:
     triggers = _workflow()["on"]
 
