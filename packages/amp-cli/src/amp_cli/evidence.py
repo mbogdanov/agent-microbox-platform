@@ -467,7 +467,7 @@ BLOCKS: tuple[Block, ...] = (
                     ("checks.jsonl", "the repository's seven checks on that patch, all passed"),
                     (
                         "log.jsonl.gz",
-                        "that run's log with process starts, without Claude Code's own prompt",
+                        "that run's log with process starts, without Claude Code's system prompt",
                     ),
                     ("events.jsonl", "agent-microbox's events of that run, two denials included"),
                     ("summary.json", "how that run ended"),

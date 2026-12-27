@@ -17,7 +17,7 @@ Run `20261226T181149Z-7cfdf6867e665788` got the ticket [#128](https://github.com
 
 ## What was left out of the log
 
-Claude Code's own system prompt is Anthropic's text, not AMP's. In three `system_prompt` records (`sequence` 1015, 1016 and 1020) a marker that begins with `[left out of the evidence:` stands in its place and says how many characters it had. Record 1020 keeps its end, with the first budget count. Every other record is as the platform wrote it, the short notices that Claude Code adds along the way included: they carry its budget count.
+Claude Code's own system prompt is Anthropic's text, not AMP's. In three `system_prompt` records (`sequence` 1015, 1016 and 1020) a marker that begins with `[left out of the evidence:` stands in its place and says how many characters it had. Record 1020 keeps its end, with the first budget count. Every other record is as the platform wrote it, the notices that Claude Code adds along the way included: they carry its budget count.
 
 The log as recorded has the SHA-256 `f70c82cf92c3c398573785250327b7e96dfcd655543d7c7152a4741e807a1272`. It is not published. Neither is `run.json`, the run as the interface shows it: ADR-0006 does not name it, and what matters of it is in the other files.
 

@@ -39,7 +39,7 @@ The run of [#64](https://github.com/pmkDev/agent-microbox-platform/issues/64) th
 
 ## What the proof run showed
 
-One run, on the maintainer's machine (WSL2), not in CI, on 2026-12-26, with AMP at commit `3119a86` and `claude-sonnet-5-5`: real Claude got the ticket [#128](https://github.com/pmkDev/agent-microbox-platform/issues/128) and returned a patch that passed all seven checks. The patch is the first commit of [PR #129](https://github.com/pmkDev/agent-microbox-platform/pull/129); after a review and two more commits the maintainer merged it. The files are in [docs/evidence/own-repository/](evidence/own-repository/README.md).
+One run under WSL2, on the maintainer's machine, not in CI, on 2026-12-26, with AMP at commit `3119a86` and `claude-sonnet-5-5`: real Claude got the ticket [#128](https://github.com/pmkDev/agent-microbox-platform/issues/128) and returned a patch that passed all seven checks. The patch is the first commit of [PR #129](https://github.com/pmkDev/agent-microbox-platform/pull/129); after a review and two more commits the maintainer merged it. The files are in [docs/evidence/own-repository/](evidence/own-repository/README.md).
 
 - **The agent's box:** 7 min 48 s, of which Claude Code ran for 6 min 10 s and made 13 model calls. Most of the rest went into checking and copying the three toolchains and the packages (299 files, 209 MiB).
 - **The checks:** 12 min 43 s in total, almost all of it Python's tests.
@@ -72,7 +72,7 @@ Before the run, found while the way to it was built, tested and reviewed:
 
 In the run:
 
-- **The log does not say which tool call started which program.** All programs and their parents are in it, but 16501 of the 17030 starts are marked `clocks_differ`, and none is assigned to a tool call: the box's clock was up to half a second ahead of the platform's ([#141](https://github.com/pmkDev/agent-microbox-platform/issues/141), open).
+- **The log does not say which tool call started which program.** All programs and their parents are in it, but 16501 of the 17030 starts are marked `clocks_differ`, and none is assigned to a tool call: the box's clock was at times at least 0.55 s ahead of the platform's ([#141](https://github.com/pmkDev/agent-microbox-platform/issues/141), open).
 - **Some tests fail in the agent's box, whatever it changes.** The agent ran all of `packages/amp-cli`, with 4 failures and 4 errors. The errors are in `test_scenarios.py`, which needs a download. Three of the failures are `test_setup_goes_on_with_another_upstream_an_older_platform_or_none`, because the box has no `sudo`. The checks leave these tests out, the agent did not.
 - **The agent's report is not quite right.** It says that all eight were in `test_scenarios.py`. The fourth failure was one of its own new tests, which it then fixed.
 

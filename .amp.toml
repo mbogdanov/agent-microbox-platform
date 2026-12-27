@@ -29,7 +29,7 @@ rust-lint = "cargo clippy --locked --all-targets -- -D warnings"
 rust-tests = "cargo test --locked"
 # A box has the files of a commit and no .git; some tests ask git which files there are.
 # --leave-out: language models (detector), helm, and Postgres and Redis in Docker.
-# --ignore and --deselect: a browser, promtool, Docker, the models, pgrep.
+# --ignore and --deselect: a browser, promtool, Docker, the models, pgrep, sudo.
 python-tests = '''
 { [ -e .git ] || { git init --quiet && git add --all; }; } &&
 PYTHONPATH=$(printf '%s\n' "$PWD"/packages/*/src | paste -sd:) pytest \

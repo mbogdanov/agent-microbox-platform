@@ -31,7 +31,13 @@ def log() -> list[dict[str, Any]]:
 
 
 @pytest.mark.parametrize(
-    "path", ["README.md", "docs/evidence/README.md", "docs/evidence/own-repository/README.md"]
+    "path",
+    [
+        "README.md",
+        "docs/evidence/README.md",
+        "docs/evidence/own-repository/README.md",
+        "docs/own-repository.md",
+    ],
 )
 def test_whoever_shows_the_result_says_where_it_was_made(path: str) -> None:
     lines = (ROOT / path).read_text(encoding="utf-8").splitlines()
