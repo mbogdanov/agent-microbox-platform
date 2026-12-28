@@ -154,7 +154,8 @@ def test_every_relative_link_resolves() -> None:
 
 def _anchors(page: Path) -> set[str]:
     """The anchors GitHub gives the page's headings."""
-    headings = re.findall(r"^#+ (.+)$", page.read_text(encoding="utf-8"), re.MULTILINE)
+    text = re.sub(r"^```.*?^```", "", page.read_text(encoding="utf-8"), flags=re.M | re.S)
+    headings = re.findall(r"^#+ (.+)$", text, re.MULTILINE)
     return {re.sub(r"[^\w\- ]", "", heading.lower()).replace(" ", "-") for heading in headings}
 
 
@@ -167,7 +168,7 @@ def test_every_proof_the_page_for_regulated_companies_links_to_exists() -> None:
     assert local
     for target, anchor in local:
         linked = page.parent / target
-        assert linked.exists(), target
+        assert linked.is_file(), target  # a folder stays when the proof in it goes
         assert not anchor or anchor in _anchors(linked), f"{target}#{anchor}"
 
 
