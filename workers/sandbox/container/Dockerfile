@@ -4,10 +4,11 @@
 # already has git, curl, ca-certificates and python3, so the image is exactly the pinned
 # base plus the lines below, and Claude Code.
 #
-# AGENT chooses what the image holds: `claude` (the default, local lite mode) has Claude
-# Code; `scripted` has only what the scripted agents need. The live demo builds the latter
-# (wrangler.demo.jsonc), because Claude Code's program is about 330 MB and no scenario of the
-# demo runs it.
+# AGENT chooses what the image holds: `scripted` (the default) has only what the scripted
+# agents need; `claude` has Claude Code too, and local lite mode builds it on the user's own
+# machine (wrangler.jsonc). The default is the one without, because images.yml publishes it
+# from main and Claude Code is not ours to pass on; the live demo, which never runs it, is
+# spared its 330 MB as well.
 #
 # HTTPS from the container is intercepted and re-signed with the Cloudflare Containers CA,
 # which the runtime mounts at /etc/cloudflare/certs/cloudflare-containers-ca.crt when the
@@ -17,7 +18,7 @@
 # The base: the 2026-12-19 build, pinned 2026-12-20, younger than 3 days because it fixes
 # the image scan's HIGH findings (AGENTS.md, Pins; images.yml): openssl 3.5.10-1~deb13u1,
 # libc6 2.41-12+deb13u6, passwd 1:4.17.5-0+deb13u1. The commit that pinned it names the CVEs.
-ARG AGENT=claude
+ARG AGENT=scripted
 FROM docker.io/library/buildpack-deps:trixie-scm@sha256:89616a31658cb4824ce7265ae639c9240d91662ac28a88538e644b5ae277e02f AS scripted
 
 # The agent: UID 10001, its own group, no sudo. The Worker runs every agent command as it.

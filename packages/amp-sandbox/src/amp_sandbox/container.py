@@ -55,7 +55,7 @@ class ContainerBackend:
     """A SandboxBackend whose sandboxes are the Worker's containers."""
 
     #: Containers have no kernel of their own, whose audit subsystem a recorder could read.
-    no_process_recorder = (
+    why_no_process_recorder = (
         "process starts are not recorded in lite mode, because its containers share this"
         " machine's kernel: this log has the agent's tool calls, not the programs they started"
     )

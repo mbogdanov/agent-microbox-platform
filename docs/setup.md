@@ -369,7 +369,7 @@ The registry, Sigstore and a download can fail for a moment (`docker push` endin
 | `ghcr.io/pmkdev/amp-rag-agent` | `packages/amp-rag-agent/Dockerfile` | the RAG agent |
 | `ghcr.io/pmkdev/amp-cli` | `packages/amp-cli/Dockerfile` | the scenario and alert test pods, `amp` from setup |
 | `ghcr.io/pmkdev/amp-microvm-runner` | `packages/amp-sandbox/Dockerfile.microvm-runner` | full mode's run pods |
-| `ghcr.io/pmkdev/amp-sandbox-image` | `workers/sandbox/container/Dockerfile` | lite mode's and the live demo's sandboxes (built by wrangler) |
+| `ghcr.io/pmkdev/amp-sandbox-image` | `workers/sandbox/container/Dockerfile` | the live demo's sandboxes, and lite mode's without [Claude Code](container-backend.md#claude-code) (both built by wrangler) |
 
 `./setup` keeps building these from the checkout (step 7): what runs is exactly the checkout, local changes included, and nothing is pulled from a registry for it. The published images make what `main` built traceable to this repository: verify one with [cosign](https://docs.sigstore.dev/cosign/system_config/installation/) and, for the attestations, the GitHub CLI:
 

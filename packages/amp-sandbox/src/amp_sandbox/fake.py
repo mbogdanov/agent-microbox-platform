@@ -214,7 +214,7 @@ class FakeBackend:
 
     #: As in full mode.
     max_bundle_bytes = 100 * 1024 * 1024
-    no_process_recorder: str | None = None
+    why_no_process_recorder: str | None = None
 
     def __init__(
         self,

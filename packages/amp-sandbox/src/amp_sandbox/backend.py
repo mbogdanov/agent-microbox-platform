@@ -259,7 +259,7 @@ class SandboxBackend(Protocol):
         ...
 
     @property
-    def no_process_recorder(self) -> str | None:
+    def why_no_process_recorder(self) -> str | None:
         """Why this backend's sandboxes never report which programs ran in them, as the run
         log says it; None when they do."""
         ...

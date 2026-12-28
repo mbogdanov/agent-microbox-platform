@@ -605,7 +605,7 @@ class _Runs:
             with self._lock:
                 run.log = log
             with collecting(
-                self._model_traffic, log, run.request.run_id, self._backend.no_process_recorder
+                self._model_traffic, log, run.request.run_id, self._backend.why_no_process_recorder
             ):
                 ended = self._run_with_packages(run)
         except Exception as error:

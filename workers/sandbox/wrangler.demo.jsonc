@@ -49,8 +49,7 @@
       // service in src/demo/index.ts): Durable Object-managed containers take neither an
       // instance_type nor a max_instances here. The gate allows two sandboxes at once.
       "images": {
-        // Without Claude Code, which no scenario of the demo runs.
-        "agent": { "dockerfile": "./container/Dockerfile", "build_vars": { "AGENT": "scripted" } }
+        "agent": { "dockerfile": "./container/Dockerfile" }
       }
     },
     {

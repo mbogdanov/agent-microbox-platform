@@ -348,7 +348,7 @@ def test_the_log_says_so_when_the_process_recorder_lost_a_start_or_ended_early(
 
 
 class _WithoutRecorder(FakeBackend):
-    no_process_recorder = ContainerBackend.no_process_recorder
+    why_no_process_recorder = ContainerBackend.why_no_process_recorder
 
 
 def test_the_log_of_a_lite_run_says_that_process_starts_are_not_recorded(
