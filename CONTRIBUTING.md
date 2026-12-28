@@ -23,19 +23,22 @@ Contributions are welcome, from a typo to a feature. AMP is maintained by one pe
   cargo fmt --all --check && cargo clippy --locked --all-targets -- -D warnings && cargo test --locked
   ```
 
-  You need neither KVM nor a cluster nor a model key for these. CI runs the slow checks, which install the whole platform.
+  You need neither KVM nor a cluster nor a model key for these. All of `pytest` does need Docker running, a browser and, the first time, the internet for helm and the language models. Without them, run the tests of the package you changed (`uv run --locked pytest packages/<name>`); CI runs the rest, and the slow checks that install the whole platform.
 
+  For a change in `workers/sandbox`, run there: `npm ci && npm run check && npm test`.
+
+- **Sign your commits,** so that GitHub shows them as [Verified](https://docs.github.com/en/authentication/managing-commit-signature-verification/signing-commits): `main` requires it.
 - **Coding agents are fine.** You answer for every line all the same: say that you used one, and be able to explain the change yourself.
 - **No real secrets,** also not in tests. Use obvious dummies (`dummy-secret-0000`).
 
 ## Parts that need more care
 
-A change to one of these needs an issue in which the maintainer has agreed to it, and a pull request of its own:
+A change to one of these needs an issue in which the maintainer has agreed to it, and is not mixed with unrelated changes:
 
 | Part | Why |
 |---|---|
 | `.github/`, `setup`, `teardown`, `deploy/` | They run with rights, in CI or on a user's machine. |
-| Dependencies, lockfiles, image digests and other [pins](AGENTS.md#pins) | They bring in code that nobody reads in the diff. |
+| Dependencies, lockfiles, image digests and other [pins](AGENTS.md#pins), `renovate.json`, `deny.toml` | They decide which foreign code comes in, and the diff does not show it. |
 | `crates/`, `workers/sandbox/`, the PII service | A model credential or personal data passes through them. |
 | Network policies, the sandbox backends | They hold an agent in its box. |
 | `AGENTS.md`, `CLAUDE.md`, `.amp.toml` | Coding agents follow them. |

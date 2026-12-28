@@ -24,7 +24,8 @@ They run without a model, a network or Docker: `python-lint`, `python-types`, `w
 | Two tests of the PII server's start | They start it with the models | `--deselect` |
 | `amp eval pii` and `amp eval rag` | The models | Not a check |
 | shellcheck | No toolchain has it | Not a check |
-| `cargo deny`, `pip-audit`, `zizmor` | Their advisory databases are online | Not a check |
+| `cargo deny`, `pip-audit` | Their advisory databases are online | Not a check |
+| zizmor | A part of its checks is online; CI runs all of it | Not a check |
 | CodeQL | It is not in the box, and its findings go to GitHub | Not a check |
 | Everything that needs KVM or a cluster | A box has neither | Not a check |
 
