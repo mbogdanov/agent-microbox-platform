@@ -67,6 +67,18 @@ Full mode also needs AppArmor: the run pods ask for the container runtime's defa
 
 The option holds for every WSL2 distribution of this Windows user, and Docker then uses AppArmor too. To undo it, remove both lines and run `wsl --shutdown`.
 
+#### A clock that jumps in WSL2
+
+WSL2 sets its clock by Windows', and Ubuntu 24.04 also runs `systemd-timesyncd`, which sets it by a time server on the internet. When Windows' time is off, the two can work against each other: the clock drifts one way and jumps back about every half minute. The [run log](run-interface.md#programs-and-their-tool-calls) then marks programs with `clocks_differ` instead of naming their tool call ([limits](limits.md#run-log-limits)).
+
+In Ubuntu, `timedatectl timesync-status` shows how far the clock is from the time server's. `systemd-timesyncd` sets the clock in one jump from an `Offset` of 0.4 s on, and asks again after 32 s while it is more than 0.2 s. If you see that more than once, leave the clock to Windows, as [Ubuntu suggests](https://ubuntu.com/wsl/docs/stable/explanation/time-sync/) (not tried here while a clock was jumping):
+
+```sh
+sudo systemctl disable --now systemd-timesyncd
+```
+
+The clock is then as right as Windows', so let Windows synchronize its time (Settings, Time & language, Date & time). To undo it: `sudo systemctl enable --now systemd-timesyncd`.
+
 ### Linux, and Ubuntu in WSL2
 
 1. **Docker Engine** with a running daemon and your user in the `docker` group ([install](https://docs.docker.com/engine/install/)): `./setup` builds AMP's images with it. CI runs `./setup` with Docker Engine; Docker Desktop's WSL integration is untested.
