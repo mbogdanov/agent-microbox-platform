@@ -137,3 +137,26 @@ def test_the_command_refuses_a_file_that_is_no_snapshot_without_quoting_it(
     err = capsys.readouterr().err
     assert "Lichtfeld" not in err
     assert not (tmp_path / "out.jsonl.gz").exists()
+
+
+def test_a_lone_surrogate_is_replaced_and_the_import_still_succeeds(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    document = snapshot()
+    assert isinstance(document, dict)
+    first = document["jobs"][0]
+    first["descriptionText"] = "Your tasks \ud83d"
+    source = tmp_path / "snapshot.json"
+    source.write_text(json.dumps(document), encoding="utf-8")
+    output = tmp_path / "job-radar.jsonl.gz"
+
+    assert main([str(source), "--output", str(output)]) == 0
+
+    postings = load_postings(output)
+    assert "Your tasks \ufffd" in postings[0].description
+    assert "Your tasks \ufffd" in postings[0].text
+    printed = capsys.readouterr()
+    assert "4 postings" in printed.err
+    assert "Your tasks" not in printed.out + printed.err
+    assert postings[0].title not in printed.out + printed.err
+    assert postings[0].company not in printed.out + printed.err
