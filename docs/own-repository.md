@@ -24,7 +24,8 @@ They run without a model, a network or Docker: `python-lint`, `python-types`, `w
 | Two tests of the PII server's start | They start it with the models | `--deselect` |
 | `amp eval pii` and `amp eval rag` | The models | Not a check |
 | shellcheck | No toolchain has it | Not a check |
-| `cargo deny`, `pip-audit` | Their advisory databases are online | Not a check |
+| `cargo deny`, `pip-audit`, `zizmor` | Their advisory databases are online | Not a check |
+| CodeQL | It is not in the box, and its findings go to GitHub | Not a check |
 | Everything that needs KVM or a cluster | A box has neither | Not a check |
 
 `--leave-out=NAME` is this repository's own pytest option ([`conftest.py`](../conftest.py)): it leaves out every test that uses the fixture `NAME` or has `NAME` as a parameter, so a fixture that needs nothing of the kind must not share one of these names. A new test that uses one of these fixtures is left out without a change to `.amp.toml`. A new test that needs a network, Docker or a program that the box does not have fails there, and then belongs in this list. [A test](../packages/amp-sandbox/tests/test_own_repository_config.py) fails when a lockfile is not named, a toolchain differs from what the repository builds with, or a left-out path is gone.
