@@ -72,7 +72,7 @@ Before the run, found while the way to it was built, tested and reviewed:
 
 In the run:
 
-- **The log does not say which tool call started which program.** All programs and their parents are in it, but 16501 of the 17030 starts are marked `clocks_differ`, and none is assigned to a tool call: the box's clock was at times at least 0.55 s ahead of the platform's, because the machine's own clock kept jumping ([limits](limits.md#run-log-limits), [#141](https://github.com/pmkDev/agent-microbox-platform/issues/141)).
+- **The log does not say which tool call started which program.** All programs and their parents are in it, but 16501 of the 17030 starts are marked `clocks_differ`, and none is assigned to a tool call: the box's clock was at times at least 0.55 s ahead of the platform's, because the machine's own clock kept jumping ([limits](limits.md#run-log-limits), [#141](https://github.com/pmkDev/agent-microbox-platform/issues/141), explained since: [how to turn that off](setup.md#a-clock-that-jumps-in-wsl2)).
 - **Some tests fail in the agent's box, whatever it changes.** The agent ran all of `packages/amp-cli`, with 4 failures and 4 errors. The errors are in `test_scenarios.py`, which needs a download. Three of the failures are `test_setup_goes_on_with_another_upstream_an_older_platform_or_none`, because the box has no `sudo`. The checks leave these tests out, the agent did not.
 - **The agent's report is not quite right.** It says that all eight were in `test_scenarios.py`. The fourth failure was one of its own new tests, which it then fixed.
 

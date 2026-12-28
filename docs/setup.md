@@ -71,13 +71,13 @@ The option holds for every WSL2 distribution of this Windows user, and Docker th
 
 WSL2 sets its clock by Windows', and Ubuntu 24.04 also runs `systemd-timesyncd`, which sets it by a time server on the internet. When Windows' time is off, the two can work against each other: the clock drifts one way and jumps back about every half minute. The [run log](run-interface.md#programs-and-their-tool-calls) then marks programs with `clocks_differ` instead of naming their tool call ([limits](limits.md#run-log-limits)).
 
-In Ubuntu, `timedatectl timesync-status` shows how far the clock is from the time server's. `systemd-timesyncd` sets the clock in one jump from an `Offset` of 0.4 s on, and asks again after 32 s while it is more than 0.2 s. If you see that more than once, leave the clock to Windows, as [Ubuntu suggests](https://ubuntu.com/wsl/docs/stable/explanation/time-sync/) (not tried here while a clock was jumping):
+In Ubuntu, `timedatectl timesync-status` shows how far the clock is from the time server's. `systemd-timesyncd` sets the clock in one jump from an `Offset` of 0.4 s on, and asks again after 32 s while it is more than 0.2 s. The command shows the last answer, so look a few times, more than half a minute apart. If `Offset` is 0.4 s or more again and again, leave the clock to Windows, as [Ubuntu suggests](https://ubuntu.com/wsl/docs/stable/explanation/time-sync/) (not tried here while a clock was jumping):
 
 ```sh
 sudo systemctl disable --now systemd-timesyncd
 ```
 
-The clock is then as right as Windows', so let Windows synchronize its time (Settings, Time & language, Date & time). To undo it: `sudo systemctl enable --now systemd-timesyncd`.
+All WSL2 distributions share one clock, so do this in each one that runs `systemd-timesyncd`. The clock is then as right as Windows', so let Windows synchronize its time (Settings, Time & language, Date & time). To undo it: `sudo systemctl enable --now systemd-timesyncd`.
 
 ### Linux, and Ubuntu in WSL2
 
